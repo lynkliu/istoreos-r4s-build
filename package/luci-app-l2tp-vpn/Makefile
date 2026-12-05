@@ -19,7 +19,7 @@ define Package/luci-app-l2tp-vpn
   SUBMENU:=3. Applications
   TITLE:=L2TP/IPsec VPN 服务（strongSwan IKEv1 + xl2tpd）
   PKGARCH:=all
-  DEPENDS:=+luci-compat +xl2tpd +ppp-mod-pppol2tp \
+  DEPENDS:=+luci-compat +strongswan +xl2tpd +ppp-mod-pppol2tp \
 	+kmod-l2tp +kmod-l2tp-ip +kmod-l2tp-eth +kmod-pppol2tp +kmod-pppox \
 	+strongswan-charon +strongswan-mod-stroke +strongswan-mod-kernel-netlink +strongswan-mod-socket-default \
 	+strongswan-mod-aes +strongswan-mod-sha1 +strongswan-mod-sha2 +strongswan-mod-hmac +strongswan-mod-des \
