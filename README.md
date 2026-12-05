@@ -42,9 +42,10 @@ Docker（含 compose）、风扇控制、CPU 频率调节、上网行为管理�
 | 文件 | 用途 |
 |---|---|
 | `ipk/obv6-ipv6-dns-fix_1.0.0_all.ipk` | **不打包进固件**，刷机后手动装：`opkg install obv6-ipv6-dns-fix_1.0.0_all.ipk` |
+| `ipk/obv6-ipv6-dns-fix_1.0.0_all.run` | 同一包的 iStoreOS 离线包格式：iStore「手动安装」直接上传，或终端 `sh obv6-ipv6-dns-fix_1.0.0_all.run` |
 | `ipk/luci-app-l2tp-vpn_1.0.0_all.ipk` | 固件里已内置编译版，这个 IPK 仅供备份 / 装到其它设备 |
 
-两个 IPK 都直接在本私有仓库里下载即可（Code → ipk 目录 → 选中文件 → Download）。
+以上文件都直接在本私有仓库里下载即可（Code → ipk 目录 → 选中文件 → Download）。
 
 ## 硬解验证（刷机后）
 
