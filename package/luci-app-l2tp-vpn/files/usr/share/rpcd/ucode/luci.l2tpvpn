@@ -1,0 +1,65 @@
+// 原生 L2TP/IPsec VPN (strongSwan IKEv1 stroke + xl2tpd) LuCI backend
+'use strict';
+
+import { cursor } from 'uci';
+import { popen } from 'fs';
+
+function sh(cmd) {
+	const p = popen(cmd);
+	return p ? trim(p.read('all')) : '';
+}
+
+const methods = {
+	get_status: {
+		call: function() {
+			const uci = cursor();
+
+			// charon(starter) 与 xl2tpd 是否同时存活
+			const charon = sh("pgrep -f '/usr/lib/ipsec/charon' | head -1");
+			const lns = sh("pgrep -f '/usr/sbin/xl2tpd' | head -1");
+			const running = length(charon) > 0 && length(lns) > 0;
+
+			// 已建立的 IKE(ESP) 连接数
+			const connections = sh("ipsec statusall 2>/dev/null | grep -c ESTABLISHED");
+
+			const enabled = uci.get('l2tpvpn', 'vpn', 'enabled');
+			const psk = uci.get('l2tpvpn', 'vpn', 'psk');
+			const dns1 = uci.get('l2tpvpn', 'vpn', 'dns1');
+			const dns2 = uci.get('l2tpvpn', 'vpn', 'dns2');
+			const pool = uci.get('l2tpvpn', 'vpn', 'pool');
+			const subnet = uci.get('l2tpvpn', 'vpn', 'subnet');
+			const poolLocal = uci.get('l2tpvpn', 'vpn', 'pool_local');
+			const cfgPubip = uci.get('l2tpvpn', 'vpn', 'public_ip');
+
+			// 公网 IP：配置固定值优先，否则本机探测
+			let public_ip = cfgPubip;
+			if (!length(public_ip)) {
+				public_ip = sh("ubus call network.interface.wan status 2>/dev/null | jsonfilter -e '@[\"ipv4-address\"][0].address' 2>/dev/null");
+			}
+
+			return {
+				running: running,
+				enabled: enabled != '0',
+				connections: connections,
+				pools: pool,
+				public_ip: public_ip,
+				auto_detect: !length(cfgPubip),
+				psk_set: length(psk) > 0,
+				dns: length(dns2) ? dns1 + ', ' + dns2 : dns1,
+				pool: pool,
+				pool_local: poolLocal,
+				subnet: subnet
+			};
+		}
+	},
+
+	restart: {
+		call: function() {
+			system(['/usr/sbin/l2tpvpn-deploy.sh']);
+			system(['/etc/init.d/l2tpvpn', 'restart']);
+			return { result: 'OK' };
+		}
+	}
+};
+
+return { 'luci.l2tpvpn': methods };

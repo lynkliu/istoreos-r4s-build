@@ -1,0 +1,5 @@
+#!/bin/sh
+# 开机脚本：联网后自动安装 Open-Box（未装过才执行，后台运行不阻塞启动）
+/root/openbox-autoinstall.sh &
+
+exit 0

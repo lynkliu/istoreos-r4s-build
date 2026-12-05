@@ -1,0 +1,17 @@
+{
+	"luci-app-l2tp-vpn": {
+		"description": "Grant access to L2TP/IPsec VPN",
+		"read": {
+			"ubus": {
+				"luci.l2tpvpn": [ "get_status" ]
+			},
+			"uci": [ "l2tpvpn" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.l2tpvpn": [ "restart" ]
+			},
+			"uci": [ "l2tpvpn" ]
+		}
+	}
+}
