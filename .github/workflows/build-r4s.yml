@@ -45,6 +45,15 @@ jobs:
       - name: 拉取仓库
         uses: actions/checkout@v4
 
+      - name: 释放磁盘空间
+        run: |
+          set +e
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo rm -rf /usr/local/lib/node_modules /opt/az /usr/share/swift
+          sudo docker image prune -af
+          sudo apt-get -qq clean
+          echo "==== 剩余空间 ===="; df -hT /
+
       - name: 初始化编译环境
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -165,6 +174,22 @@ jobs:
           cd openwrt
           make download -j8 || make download -j1 V=s
           find dl -size -1024c -exec rm -f {} \;
+
+      - name: 内核配置归一化（消除交互式 NEW 符号）
+        run: |
+          set -e
+          cd openwrt
+          # 手写进 target config 的媒体符号会产生大量 NEW 符号，CI 里没有 tty 会卡死在 syncconfig。
+          # 先用默认值把 chain 跑一遍 oldconfig，结果回写 target 配置，后续编译就不会再问。
+          set +e
+          yes '' | make kernel_oldconfig CONFIG_TARGET=rockchip/armv8 V=s > /tmp/kold.log 2>&1
+          rc=$?
+          set -e
+          tail -40 /tmp/kold.log
+          if [ $rc -ne 0 ]; then echo "::error::kernel_oldconfig 失败（rc=$rc）"; exit 1; fi
+          echo "==== 归一化后的关键符号 ===="
+          grep -E "CONFIG_VIDEO_ROCKCHIP_RKVDEC|CONFIG_STAGING_MEDIA|CONFIG_VIDEO_HANTRO|CONFIG_MEDIA_SUPPORT" \
+            target/linux/rockchip/armv8/config-6.* || true
 
       - name: 编译固件
         run: |
