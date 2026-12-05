@@ -37,7 +37,14 @@ WireGuard 工具、磁盘管理、Samba、NFS、CIFS 挂载、磁盘合并、USB
 Docker（含 compose）、风扇控制、CPU 频率调节、上网行为管理（oaf）。
 
 **没打进去**（体积或场景不需要）：ddnsto 远程访问、LinkEase 异地组网、OLED 小屏、bootstrap 主题。
-自建的 `obv6-ipv6-dns-fix` IPK 仍按原流程刷机后 `opkg install`。
+## 自建 IPK（`ipk/` 目录）
+
+| 文件 | 用途 |
+|---|---|
+| `ipk/obv6-ipv6-dns-fix_1.0.0_all.ipk` | **不打包进固件**，刷机后手动装：`opkg install obv6-ipv6-dns-fix_1.0.0_all.ipk` |
+| `ipk/luci-app-l2tp-vpn_1.0.0_all.ipk` | 固件里已内置编译版，这个 IPK 仅供备份 / 装到其它设备 |
+
+两个 IPK 都直接在本私有仓库里下载即可（Code → ipk 目录 → 选中文件 → Download）。
 
 ## 硬解验证（刷机后）
 
