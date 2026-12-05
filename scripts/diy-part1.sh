@@ -54,11 +54,12 @@ done
 echo "== 校验 =="
 grep -H "CONFIG_VIDEO_ROCKCHIP_RKVDEC\|CONFIG_STAGING_MEDIA\|CONFIG_MEDIA_SUPPORT=\|CONFIG_VIDEO_V4L2=" target/linux/rockchip/armv8/config-6.* || true
 
-echo "== 拷入本地软件包（L2TP/IPsec VPN）=="
-if [ -d "$GITHUB_WORKSPACE/package/luci-app-l2tp-vpn" ]; then
-    rm -rf package/luci-app-l2tp-vpn
-    mkdir -p package/luci-app-l2tp-vpn
-    cp -rf "$GITHUB_WORKSPACE/package/luci-app-l2tp-vpn/." package/luci-app-l2tp-vpn/
-    echo "包内文件:"
-    find package/luci-app-l2tp-vpn -type f | sed 's|package/luci-app-l2tp-vpn/||'
-fi
+echo "== 拷入本地软件包（package/* 全部）=="
+for d in "$GITHUB_WORKSPACE"/package/*/; do
+    [ -f "$d/Makefile" ] || continue
+    name=$(basename "$d")
+    rm -rf "package/$name"
+    mkdir -p "package/$name"
+    cp -rf "$d." "package/$name/"
+    echo "  -> package/$name"
+done

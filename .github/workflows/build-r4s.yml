@@ -127,7 +127,8 @@ jobs:
                    luci-app-poweroff luci-app-socat luci-app-ttyd luci-app-filetransfer \
                    luci-app-cpufreq luci-app-fan luci-app-quickstart luci-app-ota \
                    luci-app-package-manager luci-app-firewall luci-app-argon-config luci-app-oaf \
-                   docker dockerd docker-compose ttyd samba4-server nfs-kernel-server; do
+                   docker dockerd docker-compose ttyd samba4-server nfs-kernel-server \
+                   obv6-ipv6-dns-fix; do
             if ! grep -q "CONFIG_PACKAGE_${p}=y" .config; then
               echo "::error::缺少软件包 ${p}（源里没有或名字不对）"
               exit 1
