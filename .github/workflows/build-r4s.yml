@@ -93,7 +93,12 @@ jobs:
           set -e
           cd openwrt
           ./scripts/feeds update -a
+          echo "==== 从 feeds 中剔除 ddnsto（远程访问）源码，保证不会进入构建 ===="
+          rm -rf feeds/*/network/services/ddnsto feeds/*/luci/luci-app-ddnsto
+          find feeds -maxdepth 4 -type d \( -name ddnsto -o -name luci-app-ddnsto \) -exec rm -rf {} + 2>/dev/null || true
           ./scripts/feeds install -a
+          echo "剩余 ddnsto 目录（应为空）："
+          find package feeds -maxdepth 4 -type d \( -name ddnsto -o -name luci-app-ddnsto \) || true
 
       - name: 载入 .config
         run: |
@@ -134,6 +139,16 @@ jobs:
             fi
           done
           echo "全部关键软件包已就位"
+          echo "==== 禁止打包的软件（出现任何一个都中止）===="
+          for p in ddnsto luci-app-ddnsto luci-i18n-ddnsto-zh-cn \
+                   linkease luci-app-linkease luci-i18n-linkease-zh-cn \
+                   luci-app-oled luci-i18n-oled-zh-cn; do
+            if grep -q "CONFIG_PACKAGE_${p}=y" .config; then
+              echo "::error::${p} 不应被打进固件，已中止"
+              exit 1
+            fi
+          done
+          echo "禁止项检查通过：无 ddnsto / linkease / oled"
           echo "==== 内核硬解确认 ===="
           grep -E "CONFIG_VIDEO_ROCKCHIP_RKVDEC|CONFIG_VIDEO_HANTRO|CONFIG_MEDIA_SUPPORT" target/linux/rockchip/armv8/config-6.* || true
 
