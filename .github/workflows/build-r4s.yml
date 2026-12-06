@@ -166,7 +166,7 @@ jobs:
           done
           echo "禁止项检查通过：无 ddnsto / linkease / oled"
           echo "==== 内核硬解确认 ===="
-          grep -E "CONFIG_VIDEO_ROCKCHIP_RKVDEC|CONFIG_VIDEO_HANTRO|CONFIG_MEDIA_SUPPORT" target/linux/rockchip/armv8/config-6.* || true
+          grep -E "CONFIG_VIDEO_ROCKCHIP_VDEC|CONFIG_VIDEO_HANTRO|CONFIG_MEDIA_SUPPORT" target/linux/rockchip/armv8/config-6.* || true
 
       - name: 下载依赖包
         run: |
@@ -175,22 +175,6 @@ jobs:
           make download -j8 || make download -j1 V=s
           find dl -size -1024c -exec rm -f {} \;
 
-      - name: 内核配置归一化（消除交互式 NEW 符号）
-        run: |
-          set -e
-          cd openwrt
-          # 手写进 target config 的媒体符号会产生大量 NEW 符号，CI 里没有 tty 会卡死在 syncconfig。
-          # 先用默认值把 chain 跑一遍 oldconfig，结果回写 target 配置，后续编译就不会再问。
-          set +e
-          yes '' | make kernel_oldconfig CONFIG_TARGET=rockchip/armv8 V=s > /tmp/kold.log 2>&1
-          rc=$?
-          set -e
-          tail -40 /tmp/kold.log
-          if [ $rc -ne 0 ]; then echo "::error::kernel_oldconfig 失败（rc=$rc）"; exit 1; fi
-          echo "==== 归一化后的关键符号 ===="
-          grep -E "CONFIG_VIDEO_ROCKCHIP_RKVDEC|CONFIG_STAGING_MEDIA|CONFIG_VIDEO_HANTRO|CONFIG_MEDIA_SUPPORT" \
-            target/linux/rockchip/armv8/config-6.* || true
-
       - name: 编译固件
         run: |
           set -e
@@ -198,6 +182,15 @@ jobs:
           echo "编译线程: $(nproc)"
           make -j$(nproc) || make -j1 V=s
           df -hT
+
+      - name: 校验硬解符号真的进了内核
+        run: |
+          set -e
+          cd openwrt
+          KCFG=$(find build_dir -path "*linux-rockchip_armv8/linux-6.*/.config" | head -1)
+          echo "内核配置: $KCFG"
+          grep -E "^CONFIG_(MEDIA_SUPPORT|VIDEO_ROCKCHIP_VDEC|VIDEO_HANTRO|STAGING_MEDIA)=" "$KCFG" \
+            || { echo "::error::硬解符号没进内核配置（olddefconfig 可能把依赖不满足的项丢掉了）"; exit 1; }
 
       - name: 整理固件
         id: pack

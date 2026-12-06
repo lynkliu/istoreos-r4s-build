@@ -9,9 +9,10 @@ set -e
 VPU_SYMBOLS="
 CONFIG_MEDIA_SUPPORT=y
 CONFIG_MEDIA_CONTROLLER=y
+CONFIG_MEDIA_CONTROLLER_REQUEST_API=y
 CONFIG_VIDEO_DEV=y
-CONFIG_VIDEO_V4L2=y
 CONFIG_VIDEO_V4L2_SUBDEV_API=y
+CONFIG_V4L_MEM2MEM_DRIVERS=y
 CONFIG_V4L2_MEM2MEM_DEV=y
 CONFIG_VIDEOBUF2_CORE=y
 CONFIG_VIDEOBUF2_V4L2=y
@@ -19,7 +20,7 @@ CONFIG_VIDEOBUF2_MEMOPS=y
 CONFIG_VIDEOBUF2_DMA_CONTIG=y
 CONFIG_VIDEOBUF2_VMALLOC=y
 CONFIG_STAGING_MEDIA=y
-CONFIG_VIDEO_ROCKCHIP_RKVDEC=y
+CONFIG_VIDEO_ROCKCHIP_VDEC=y
 CONFIG_VIDEO_HANTRO=y
 CONFIG_VIDEO_HANTRO_ROCKCHIP=y
 "
@@ -29,7 +30,7 @@ ls target/linux/rockchip/armv8/config-6.* 2>/dev/null || true
 
 for kcfg in target/linux/rockchip/armv8/config-6.*; do
     [ -f "$kcfg" ] || continue
-    if grep -q "^CONFIG_VIDEO_ROCKCHIP_RKVDEC=" "$kcfg"; then
+    if grep -q "^CONFIG_VIDEO_ROCKCHIP_VDEC=" "$kcfg"; then
         echo ">> $kcfg 已含 rkvdec 配置，跳过"
         continue
     fi
@@ -52,7 +53,28 @@ for kcfg in target/linux/rockchip/armv8/config-6.*; do
 done
 
 echo "== 校验 =="
-grep -H "CONFIG_VIDEO_ROCKCHIP_RKVDEC\|CONFIG_STAGING_MEDIA\|CONFIG_MEDIA_SUPPORT=\|CONFIG_VIDEO_V4L2=" target/linux/rockchip/armv8/config-6.* || true
+grep -H "CONFIG_VIDEO_ROCKCHIP_VDEC\|CONFIG_STAGING_MEDIA\|CONFIG_MEDIA_SUPPORT=\|CONFIG_VIDEO_V4L2_SUBDEV_API=" target/linux/rockchip/armv8/config-6.* || true
+
+# ---------------------------------------------------------------------------
+# 关键补丁：让内核配置在合并后立刻跑一次 olddefconfig（非交互，取默认值）。
+# 否则手写的媒体符号会在 CI（无 tty）里让 syncconfig 卡在交互式 NEW 符号上直接失败。
+# ---------------------------------------------------------------------------
+echo "== 给 kernel-defaults.mk 打 olddefconfig 补丁 =="
+python3 - <<'PY'
+p = "include/kernel-defaults.mk"
+s = open(p).read()
+if "olddefconfig" in s:
+    print("   已打过补丁，跳过")
+else:
+    anchor = "\t$(_SINGLE) [ -d $(LINUX_DIR)/user_headers ]"
+    if anchor not in s:
+        raise SystemExit("找不到插入锚点，补丁失败")
+    add = "\t$(KERNEL_MAKE) olddefconfig\n"
+    s = s.replace(anchor, add + anchor, 1)
+    open(p, "w").write(s)
+    print("   补丁已写入")
+PY
+grep -n -B2 -A2 "olddefconfig" include/kernel-defaults.mk || true
 
 echo "== 拷入本地软件包（package/* 全部）=="
 for d in "$GITHUB_WORKSPACE"/package/*/; do
