@@ -95,8 +95,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            /mnt/workdir/openwrt/dl
             /mnt/workdir/openwrt/staging_dir
+            /mnt/workdir/openwrt/build_dir/toolchain-aarch64_generic_gcc-13.3.0_musl
+            /mnt/workdir/openwrt/build_dir/host
+            /mnt/workdir/openwrt/dl
             /home/runner/.ccache
           key: r4s-build-${{ github.run_id }}
           restore-keys: |
