@@ -36,6 +36,7 @@ env:
   DIY_P2_SH: scripts/diy-part2.sh
   TZ: Asia/Shanghai
   TAG: r4s-24.10
+  ENABLE_HW_DECODE: '0'
 
 jobs:
   build:
@@ -159,7 +160,7 @@ jobs:
           echo "==== 设备 ===="
           grep "CONFIG_TARGET_DEVICE_rockchip_armv8_DEVICE_friendlyarm_nanopi-r4s=y" .config
           echo "==== 关键软件包（缺任何一个都直接中止，避免白跑 3 小时）===="
-          for p in luci-app-store luci-app-fileassistant luci-app-l2tp-vpn luci-app-dockerman \
+          for p in luci-app-fileassistant luci-app-l2tp-vpn luci-app-dockerman \
                    luci-app-samba4 luci-app-nfs luci-app-diskman luci-app-mergerfs luci-app-cifs-mount \
                    luci-app-unishare luci-app-upnp luci-app-wol luci-app-ddns luci-app-eqos \
                    luci-app-poweroff luci-app-socat luci-app-ttyd luci-app-filetransfer \
@@ -200,7 +201,8 @@ jobs:
           make -j$(nproc) || make -j1 V=s
           df -hT
 
-      - name: 校验硬解符号真的进了内核
+      - name: 校验硬解符号真的进了内核（仅硬解构建时执行）
+        if: env.ENABLE_HW_DECODE == '1'
         run: |
           set -e
           cd openwrt

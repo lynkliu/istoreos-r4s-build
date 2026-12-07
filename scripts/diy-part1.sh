@@ -6,6 +6,9 @@
 
 set -e
 
+# 内核硬解开关：1=写入 rkvdec/hantro 符号（A+B 方案时打开）；0=保持官方内核（基线方案）
+ENABLE_HW_DECODE="${ENABLE_HW_DECODE:-0}"
+
 VPU_SYMBOLS="
 CONFIG_MEDIA_SUPPORT=y
 CONFIG_MEDIA_CONTROLLER=y
@@ -25,6 +28,7 @@ CONFIG_VIDEO_HANTRO=y
 CONFIG_VIDEO_HANTRO_ROCKCHIP=y
 "
 
+if [ "$ENABLE_HW_DECODE" = "1" ]; then
 echo "== 目标配置 =="
 ls target/linux/rockchip/armv8/config-6.* 2>/dev/null || true
 
@@ -75,6 +79,9 @@ else:
     print("   补丁已写入")
 PY
 grep -n -B2 -A2 "olddefconfig" include/kernel-defaults.mk || true
+else
+    echo ">> 硬解已关闭（基线构建），内核保持官方配置"
+fi
 
 echo "== 拷入本地软件包（package/* 全部）=="
 for d in "$GITHUB_WORKSPACE"/package/*/; do
