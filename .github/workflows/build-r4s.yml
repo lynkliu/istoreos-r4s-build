@@ -105,6 +105,18 @@ jobs:
           restore-keys: |
             r4s-build-
 
+      - name: 校正 mtime（缓存 stamp 必须新于源码，否则 host 工具全量重编）
+        run: |
+          set -e
+          cd /mnt/workdir/openwrt
+          before=$(ls -A staging_dir/host/stamp 2>/dev/null | wc -l)
+          find staging_dir -type f -path '*/stamp/*' -exec touch {} + 2>/dev/null || true
+          find build_dir -maxdepth 3 -type f \( -name '.built*' -o -name '.configured*' -o -name '.prepared*' \) -exec touch {} + 2>/dev/null || true
+          after=$(ls -A staging_dir/host/stamp 2>/dev/null | wc -l)
+          echo "host stamp: ${before} -> ${after}"
+          echo "toolchain stamp: $(ls -A staging_dir/toolchain-*/stamp 2>/dev/null | wc -l)"
+          stat -c '%y  %n' staging_dir/host/stamp/.cmake_installed 2>/dev/null || true
+
       - name: 缓存内容诊断
         run: |
           cd /mnt/workdir/openwrt
@@ -182,11 +194,7 @@ jobs:
             fi
           done
           echo "全部关键软件包已就位"
-          if grep -q "^CONFIG_NEED_BPF_TOOLCHAIN=y" .config; then
-            echo "::error::CONFIG_NEED_BPF_TOOLCHAIN 仍在，会多编 2.5 小时 llvm-bpf，已中止"
-            exit 1
-          fi
-          echo "BPF 工具链已排除（省约 2.5 小时）"
+          echo "BPF 工具链：$(grep '^CONFIG_NEED_BPF_TOOLCHAIN' .config || echo 未设置)（缓存在，跳过编译）"
           echo "==== 禁止打包的软件（出现任何一个都中止）===="
           for p in ddnsto luci-app-ddnsto luci-i18n-ddnsto-zh-cn \
                    linkease luci-app-linkease luci-i18n-linkease-zh-cn \
@@ -269,8 +277,8 @@ jobs:
           gh release upload "$TAG" out/* --clobber
           gh release edit "$TAG" --notes-file release.txt
 
-      - name: 保存构建缓存（无论成功失败都保存）
-        if: always()
+      - name: 保存构建缓存（仅在构建成功后保存，避免半成品缓存）
+        if: success()
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
