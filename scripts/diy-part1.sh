@@ -66,8 +66,11 @@ grep -H "CONFIG_VIDEO_ROCKCHIP_VDEC\|CONFIG_STAGING_MEDIA\|CONFIG_MEDIA_SUPPORT=
 # ---------------------------------------------------------------------------
 # 关键补丁 2：给 6.6 的 rkvdec 补上 HEVC(H.265) 解码后端。
 # 主线直到 2026 年才把 HEVC 合进 rkvdec（6.18+），6.6/6.12 只有 H.264 + VP9。
-# 这里移植 2023 年那版针对 staging 驱动的 HEVC 补丁（自包含，不依赖后续重构），
-# 已在本机对 v6.6 原始驱动验证可无冲突应用。
+# 移植内容 = 2023 年那两套同批次补丁的合集：
+#   a) H.264 High10/4:2:2 + image format concept（HEVC 后端的前置依赖）
+#   b) HEVC 后端本体 + variants + capability filtering + RK3288/RK3328 适配
+#   c) uapi 补 NV15/NV20 两个 10bit fourcc（6.6 只有 NV15_4L4 tiled 版本）
+# 已对 v6.6.144 原始驱动逐补丁验证可无冲突应用。
 # ---------------------------------------------------------------------------
 echo "== 给 rkvdec 补 HEVC(H.265) 后端 =="
 KVER=$(ls target/linux/rockchip/patches-6.* -d 2>/dev/null | head -1 | sed 's|.*patches-||')
