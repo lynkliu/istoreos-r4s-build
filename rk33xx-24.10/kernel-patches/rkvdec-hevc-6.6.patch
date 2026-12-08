@@ -1,14 +1,14 @@
-diff -ruN orig/drivers/staging/media/rkvdec/Makefile tree/drivers/staging/media/rkvdec/Makefile
---- a/drivers/staging/media/rkvdec/Makefile	2026-12-08 20:02:55.457050000 +0800
-+++ b/drivers/staging/media/rkvdec/Makefile	2026-12-08 20:02:13.971281000 +0800
+diff -ruN orig144/drivers/staging/media/rkvdec/Makefile w144/drivers/staging/media/rkvdec/Makefile
+--- a/drivers/staging/media/rkvdec/Makefile	2026-12-08 20:15:06.839322000 +0800
++++ b/drivers/staging/media/rkvdec/Makefile	2026-12-08 20:15:15.771969000 +0800
 @@ -1,3 +1,3 @@
  obj-$(CONFIG_VIDEO_ROCKCHIP_VDEC) += rockchip-vdec.o
  
 -rockchip-vdec-y += rkvdec.o rkvdec-h264.o rkvdec-vp9.o
 +rockchip-vdec-y += rkvdec.o rkvdec-h264.o rkvdec-hevc.o rkvdec-vp9.o
-diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.c tree/drivers/staging/media/rkvdec/rkvdec.c
---- a/drivers/staging/media/rkvdec/rkvdec.c	2026-12-08 20:02:58.898397000 +0800
-+++ b/drivers/staging/media/rkvdec/rkvdec.c	2026-12-08 20:02:24.085641000 +0800
+diff -ruN orig144/drivers/staging/media/rkvdec/rkvdec.c w144/drivers/staging/media/rkvdec/rkvdec.c
+--- a/drivers/staging/media/rkvdec/rkvdec.c	2026-12-08 20:15:10.733033000 +0800
++++ b/drivers/staging/media/rkvdec/rkvdec.c	2026-12-08 20:15:33.917735000 +0800
 @@ -13,6 +13,7 @@
  #include <linux/interrupt.h>
  #include <linux/module.h>
@@ -166,7 +166,7 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.c tree/drivers/staging/media/
  	rkvdec_reset_fmt(ctx, f, ctx->coded_fmt_desc->fourcc);
  
  	f->type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
-@@ -204,17 +305,18 @@
+@@ -204,21 +305,22 @@
  static int rkvdec_enum_framesizes(struct file *file, void *priv,
  				  struct v4l2_frmsizeenum *fsize)
  {
@@ -183,13 +183,18 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.c tree/drivers/staging/media/
 +	if (!desc)
  		return -EINVAL;
  
- 	fsize->type = V4L2_FRMSIZE_TYPE_STEPWISE;
--	fsize->stepwise = fmt->frmsize;
-+	fsize->stepwise = desc->frmsize;
- 	return 0;
- }
+ 	fsize->type = V4L2_FRMSIZE_TYPE_CONTINUOUS;
+ 	fsize->stepwise.min_width = 1;
+-	fsize->stepwise.max_width = fmt->frmsize.max_width;
++	fsize->stepwise.max_width = desc->frmsize.max_width;
+ 	fsize->stepwise.step_width = 1;
+ 	fsize->stepwise.min_height = 1;
+-	fsize->stepwise.max_height = fmt->frmsize.max_height;
++	fsize->stepwise.max_height = desc->frmsize.max_height;
+ 	fsize->stepwise.step_height = 1;
  
-@@ -282,10 +384,10 @@
+ 	return 0;
+@@ -288,10 +390,10 @@
  	struct rkvdec_ctx *ctx = fh_to_rkvdec_ctx(priv);
  	const struct rkvdec_coded_fmt_desc *desc;
  
@@ -203,7 +208,7 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.c tree/drivers/staging/media/
  	}
  
  	v4l2_apply_frmsize_constraints(&pix_mp->width,
-@@ -362,7 +464,7 @@
+@@ -368,7 +470,7 @@
  	if (ret)
  		return ret;
  
@@ -212,7 +217,7 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.c tree/drivers/staging/media/
  	if (!desc)
  		return -EINVAL;
  	ctx->coded_fmt_desc = desc;
-@@ -413,10 +515,14 @@
+@@ -419,10 +521,14 @@
  static int rkvdec_enum_output_fmt(struct file *file, void *priv,
  				  struct v4l2_fmtdesc *f)
  {
@@ -229,7 +234,7 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.c tree/drivers/staging/media/
  	return 0;
  }
  
-@@ -781,14 +887,17 @@
+@@ -790,14 +896,17 @@
  	int ret;
  
  	for (i = 0; i < ARRAY_SIZE(rkvdec_coded_fmts); i++)
@@ -251,7 +256,7 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.c tree/drivers/staging/media/
  	}
  
  	ret = v4l2_ctrl_handler_setup(&ctx->ctrl_hdl);
-@@ -984,8 +1093,36 @@
+@@ -993,8 +1102,36 @@
  	}
  }
  
@@ -289,7 +294,7 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.c tree/drivers/staging/media/
  	{ /* sentinel */ }
  };
  MODULE_DEVICE_TABLE(of, of_rkvdec_match);
-@@ -996,16 +1133,23 @@
+@@ -1005,16 +1142,23 @@
  
  static int rkvdec_probe(struct platform_device *pdev)
  {
@@ -313,9 +318,9 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.c tree/drivers/staging/media/
  	mutex_init(&rkvdec->vdev_lock);
  	INIT_DELAYED_WORK(&rkvdec->watchdog_work, rkvdec_watchdog_func);
  
-diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.h tree/drivers/staging/media/rkvdec/rkvdec.h
---- a/drivers/staging/media/rkvdec/rkvdec.h	2026-12-08 20:02:59.465528000 +0800
-+++ b/drivers/staging/media/rkvdec/rkvdec.h	2026-12-08 20:02:14.592345000 +0800
+diff -ruN orig144/drivers/staging/media/rkvdec/rkvdec.h w144/drivers/staging/media/rkvdec/rkvdec.h
+--- a/drivers/staging/media/rkvdec/rkvdec.h	2026-12-08 20:15:11.435053000 +0800
++++ b/drivers/staging/media/rkvdec/rkvdec.h	2026-12-08 20:15:16.427696000 +0800
 @@ -22,6 +22,12 @@
  #include <media/videobuf2-core.h>
  #include <media/videobuf2-dma-contig.h>
@@ -366,9 +371,9 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec.h tree/drivers/staging/media/
  extern const struct rkvdec_coded_fmt_ops rkvdec_vp9_fmt_ops;
  
  #endif /* RKVDEC_H_ */
-diff -ruN orig/drivers/staging/media/rkvdec/rkvdec-hevc.c tree/drivers/staging/media/rkvdec/rkvdec-hevc.c
+diff -ruN orig144/drivers/staging/media/rkvdec/rkvdec-hevc.c w144/drivers/staging/media/rkvdec/rkvdec-hevc.c
 --- a/drivers/staging/media/rkvdec/rkvdec-hevc.c	1970-01-01 07:30:00.000000000 +0730
-+++ b/drivers/staging/media/rkvdec/rkvdec-hevc.c	2026-12-08 20:02:14.493009000 +0800
++++ b/drivers/staging/media/rkvdec/rkvdec-hevc.c	2026-12-08 20:15:16.321173000 +0800
 @@ -0,0 +1,823 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
@@ -1193,9 +1198,9 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec-hevc.c tree/drivers/staging/m
 +	.try_ctrl = rkvdec_hevc_try_ctrl,
 +	.get_image_fmt = rkvdec_hevc_get_image_fmt,
 +};
-diff -ruN orig/drivers/staging/media/rkvdec/rkvdec-hevc-data.c tree/drivers/staging/media/rkvdec/rkvdec-hevc-data.c
+diff -ruN orig144/drivers/staging/media/rkvdec/rkvdec-hevc-data.c w144/drivers/staging/media/rkvdec/rkvdec-hevc-data.c
 --- a/drivers/staging/media/rkvdec/rkvdec-hevc-data.c	1970-01-01 07:30:00.000000000 +0730
-+++ b/drivers/staging/media/rkvdec/rkvdec-hevc-data.c	2026-12-08 20:02:14.012448000 +0800
++++ b/drivers/staging/media/rkvdec/rkvdec-hevc-data.c	2026-12-08 20:15:15.818244000 +0800
 @@ -0,0 +1,1848 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
@@ -3045,9 +3050,9 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec-hevc-data.c tree/drivers/stag
 +	0x27, 0x27, 0x08, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00,
 +	0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 +};
-diff -ruN orig/drivers/staging/media/rkvdec/rkvdec-regs.h tree/drivers/staging/media/rkvdec/rkvdec-regs.h
---- a/drivers/staging/media/rkvdec/rkvdec-regs.h	2026-12-08 20:02:57.397080000 +0800
-+++ b/drivers/staging/media/rkvdec/rkvdec-regs.h	2026-12-08 20:02:14.521459000 +0800
+diff -ruN orig144/drivers/staging/media/rkvdec/rkvdec-regs.h w144/drivers/staging/media/rkvdec/rkvdec-regs.h
+--- a/drivers/staging/media/rkvdec/rkvdec-regs.h	2026-12-08 20:15:09.138208000 +0800
++++ b/drivers/staging/media/rkvdec/rkvdec-regs.h	2026-12-08 20:15:16.348138000 +0800
 @@ -43,6 +43,7 @@
  #define RKVDEC_RLC_MODE					BIT(11)
  #define RKVDEC_STRM_START_BIT(x)			(((x) & 0x7f) << 12)
@@ -3065,9 +3070,9 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec-regs.h tree/drivers/staging/m
  #define RKVDEC_REG_PREF_LUMA_CACHE_COMMAND		0x410
  #define RKVDEC_REG_PREF_CHR_CACHE_COMMAND		0x450
  
-diff -ruN orig/drivers/staging/media/rkvdec/rkvdec-vp9.c tree/drivers/staging/media/rkvdec/rkvdec-vp9.c
---- a/drivers/staging/media/rkvdec/rkvdec-vp9.c	2026-12-08 20:02:58.095300000 +0800
-+++ b/drivers/staging/media/rkvdec/rkvdec-vp9.c	2026-12-08 20:02:14.542574000 +0800
+diff -ruN orig144/drivers/staging/media/rkvdec/rkvdec-vp9.c w144/drivers/staging/media/rkvdec/rkvdec-vp9.c
+--- a/drivers/staging/media/rkvdec/rkvdec-vp9.c	2026-12-08 20:15:10.051970000 +0800
++++ b/drivers/staging/media/rkvdec/rkvdec-vp9.c	2026-12-08 20:15:16.376871000 +0800
 @@ -824,6 +824,16 @@
  	writel(1, rkvdec->regs + RKVDEC_REG_PREF_CHR_CACHE_COMMAND);
  
@@ -3085,9 +3090,9 @@ diff -ruN orig/drivers/staging/media/rkvdec/rkvdec-vp9.c tree/drivers/staging/me
  	/* Start decoding! */
  	writel(RKVDEC_INTERRUPT_DEC_E | RKVDEC_CONFIG_DEC_CLK_GATE_E |
  	       RKVDEC_TIMEOUT_E | RKVDEC_BUF_EMPTY_E,
-diff -ruN orig/drivers/staging/media/rkvdec/TODO tree/drivers/staging/media/rkvdec/TODO
---- a/drivers/staging/media/rkvdec/TODO	2026-12-08 20:02:55.962023000 +0800
-+++ b/drivers/staging/media/rkvdec/TODO	2026-12-08 20:02:13.990969000 +0800
+diff -ruN orig144/drivers/staging/media/rkvdec/TODO w144/drivers/staging/media/rkvdec/TODO
+--- a/drivers/staging/media/rkvdec/TODO	2026-12-08 20:15:07.389441000 +0800
++++ b/drivers/staging/media/rkvdec/TODO	2026-12-08 20:15:15.796772000 +0800
 @@ -1,10 +1,3 @@
 -* Support for HEVC is planned for this driver.
 -
