@@ -142,7 +142,7 @@ jobs:
           n1=$(find dl/go-mod-cache -type f -name '*.go' -size 0 2>/dev/null | wc -l)
           echo "空的 .go 文件数: $n1"
           rm -rf dl/go-mod-cache tmp/go-build
-          echo "已清理 go-mod-cache / go-build（约 $(du -sh dl 2>/dev/null | cut -f1) 的 dl 目录保留）
+          echo "已清理 go-mod-cache / go-build"
 
       - name: 载入 feeds 配置
         run: |
