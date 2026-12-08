@@ -105,6 +105,15 @@ jobs:
           restore-keys: |
             r4s-build-
 
+      - name: 缓存内容诊断
+        run: |
+          cd /mnt/workdir/openwrt
+          echo "staging_dir/host/stamp 数量: $(ls staging_dir/host/stamp 2>/dev/null | wc -l)"
+          echo "build_dir/host 目录数: $(ls build_dir/host 2>/dev/null | wc -l)"
+          echo "工具链二进制: $(ls staging_dir/toolchain-*/bin 2>/dev/null | wc -l)"
+          echo "工具链 stamp: $(ls staging_dir/toolchain-*/stamp 2>/dev/null | wc -l)"
+          du -sh staging_dir build_dir/host 2>/dev/null || true
+
       - name: 限制 ccache 体积
         run: ccache --max-size=3G || true
 
@@ -173,6 +182,11 @@ jobs:
             fi
           done
           echo "全部关键软件包已就位"
+          if grep -q "^CONFIG_NEED_BPF_TOOLCHAIN=y" .config; then
+            echo "::error::CONFIG_NEED_BPF_TOOLCHAIN 仍在，会多编 2.5 小时 llvm-bpf，已中止"
+            exit 1
+          fi
+          echo "BPF 工具链已排除（省约 2.5 小时）"
           echo "==== 禁止打包的软件（出现任何一个都中止）===="
           for p in ddnsto luci-app-ddnsto luci-i18n-ddnsto-zh-cn \
                    linkease luci-app-linkease luci-i18n-linkease-zh-cn \
@@ -254,6 +268,18 @@ jobs:
             gh release create "$TAG" --title "iStoreOS 24.10 · R4S" --notes-file release.txt
           gh release upload "$TAG" out/* --clobber
           gh release edit "$TAG" --notes-file release.txt
+
+      - name: 保存构建缓存（无论成功失败都保存）
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: |
+            /mnt/workdir/openwrt/staging_dir
+            /mnt/workdir/openwrt/build_dir/host
+            /mnt/workdir/openwrt/dl
+            /home/runner/.ccache
+          key: r4s-build-${{ github.run_id }}-always
 
       - name: 失败时输出摘要
         if: failure()
