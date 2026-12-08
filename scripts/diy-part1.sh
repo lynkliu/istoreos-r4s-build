@@ -64,6 +64,40 @@ echo "== 校验 =="
 grep -H "CONFIG_VIDEO_ROCKCHIP_VDEC\|CONFIG_STAGING_MEDIA\|CONFIG_MEDIA_SUPPORT=\|CONFIG_VIDEO_V4L2_SUBDEV_API=" target/linux/rockchip/armv8/config-6.* || true
 
 # ---------------------------------------------------------------------------
+# 关键补丁 2：给 6.6 的 rkvdec 补上 HEVC(H.265) 解码后端。
+# 主线直到 2026 年才把 HEVC 合进 rkvdec（6.18+），6.6/6.12 只有 H.264 + VP9。
+# 这里移植 2023 年那版针对 staging 驱动的 HEVC 补丁（自包含，不依赖后续重构），
+# 已在本机对 v6.6 原始驱动验证可无冲突应用。
+# ---------------------------------------------------------------------------
+echo "== 给 rkvdec 补 HEVC(H.265) 后端 =="
+KVER=$(ls target/linux/rockchip/patches-6.* -d 2>/dev/null | head -1 | sed 's|.*patches-||')
+PDIR="target/linux/rockchip/patches-${KVER:-6.6}"
+mkdir -p "$PDIR"
+cp "$GITHUB_WORKSPACE/rk33xx-24.10/kernel-patches/rkvdec-hevc-6.6.patch" \
+   "$PDIR/950-rkvdec-add-hevc-backend.patch"
+echo "  -> $PDIR/950-rkvdec-add-hevc-backend.patch ($(wc -l < "$PDIR/950-rkvdec-add-hevc-backend.patch") 行)"
+
+# 落盘前先原地验证一次：能干净打到官方 6.6 驱动上再继续
+if command -v patch >/dev/null 2>&1; then
+    TMPV=$(mktemp -d)
+    mkdir -p "$TMPV/drivers/staging/media/rkvdec"
+    cp drivers/staging/media/rkvdec/Makefile drivers/staging/media/rkvdec/TODO \
+       drivers/staging/media/rkvdec/rkvdec*.c drivers/staging/media/rkvdec/rkvdec*.h \
+       drivers/staging/media/rkvdec/Kconfig "$TMPV/drivers/staging/media/rkvdec/" 2>/dev/null || true
+    if [ -f drivers/staging/media/rkvdec/rkvdec.c ]; then
+        if (cd "$TMPV" && patch -p1 --dry-run -s < "$GITHUB_WORKSPACE/$PDIR/950-rkvdec-add-hevc-backend.patch" >/dev/null 2>&1); then
+            echo "  预检通过：补丁可无冲突应用"
+        else
+            echo "  !! 预检失败：补丁与当前内核驱动不匹配，终止构建"
+            exit 1
+        fi
+    else
+        echo "  (内核源码尚未解包，跳过预检，交给构建阶段)"
+    fi
+    rm -rf "$TMPV"
+fi
+
+# ---------------------------------------------------------------------------
 # 关键补丁：让内核配置在合并后立刻跑一次 olddefconfig（非交互，取默认值）。
 # 否则手写的媒体符号会在 CI（无 tty）里让 syncconfig 卡在交互式 NEW 符号上直接失败。
 # ---------------------------------------------------------------------------
