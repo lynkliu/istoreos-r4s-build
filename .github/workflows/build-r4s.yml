@@ -133,6 +133,21 @@ jobs:
       - name: 限制 ccache 体积
         run: ccache --max-size=3G || true
 
+      - name: 清理被截断的 Go 模块缓存
+        run: |
+          cd /mnt/workdir/openwrt
+          # dl/go-mod-cache 经 actions/cache 反复存取后出现过截断
+          # （webdav2 报 undefined: base64Encode / no non-test Go files），
+          # 这类缓存是可再生的派生数据，直接清掉让它重新拉。
+          n1=$(find dl/go-mod-cache -type f -name '*.go' -size 0 2>/dev/null | wc -l)
+          echo "空的 .go 文件数: $n1"
+          if [ "$n1" -gt 0 ] || [ ! -d dl/go-mod-cache ]; then
+            rm -rf dl/go-mod-cache tmp/go-build
+            echo "已清理 go-mod-cache / go-build"
+          else
+            echo "Go 模块缓存看起来完整，保留"
+          fi
+
       - name: 载入 feeds 配置
         run: |
           set -e
