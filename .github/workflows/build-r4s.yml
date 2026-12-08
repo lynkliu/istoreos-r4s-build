@@ -268,7 +268,8 @@ jobs:
           - 源码: ${REPO_URL} (${REPO_BRANCH})
           - 构建时间: $(date +"%Y-%m-%d %H:%M %Z")
           - 管理地址: 192.168.2.1（root / password）
-          - 内核: 已启用 Rockchip VPU（rkvdec 硬解，刷机后 ls /dev/video* 验证）
+          - 版本: r29755-${REPO_COMMIT:0:8} / 内核 6.6.144
+          - 内核: $([ "$ENABLE_HW_DECODE" = "1" ] && echo "已启用 Rockchip VPU 硬解（rkvdec，刷机后 ls /dev/video*）" || echo "官方配置，未启用硬解（ENABLE_HW_DECODE=0）")
           - 预装: L2TP/IPsec VPN 服务（服务 → L2TP/IPsec VPN 服务）
           - Open-Box: 首次联网后自动安装，日志 /root/openbox-install.log
           EOF
