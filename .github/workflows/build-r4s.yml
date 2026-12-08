@@ -7,6 +7,10 @@ on:
         description: 'LAN IP（默认 192.168.2.1）'
         required: false
         default: '192.168.2.1'
+      hw_decode:
+        description: '内核硬解 rkvdec/hantro（1=开启，0=官方内核）'
+        required: false
+        default: '0'
   schedule:
     # 每月 1 日 10:00（北京时间）= UTC 02:00
     - cron: '0 2 1 * *'
@@ -35,8 +39,8 @@ env:
   DIY_P1_SH: scripts/diy-part1.sh
   DIY_P2_SH: scripts/diy-part2.sh
   TZ: Asia/Shanghai
-  TAG: r4s-24.10
-  ENABLE_HW_DECODE: '0'
+  TAG: r4s-24.10${{ github.event.inputs.hw_decode == '1' && '-hw' || '' }}
+  ENABLE_HW_DECODE: ${{ github.event.inputs.hw_decode || '0' }}
 
 jobs:
   build:
@@ -230,8 +234,17 @@ jobs:
           cd openwrt
           KCFG=$(find build_dir -path "*linux-rockchip_armv8/linux-6.*/.config" | head -1)
           echo "内核配置: $KCFG"
-          grep -E "^CONFIG_(MEDIA_SUPPORT|VIDEO_ROCKCHIP_VDEC|VIDEO_HANTRO|STAGING_MEDIA)=" "$KCFG" \
+          grep -E "^CONFIG_(MEDIA_SUPPORT|STAGING_MEDIA|VIDEO_ROCKCHIP_VDEC|VIDEO_HANTRO|ROCKCHIP_IOMMU|IOMMU_IO_PGTABLE_LPAE)=" "$KCFG" \
             || { echo "::error::硬解符号没进内核配置（olddefconfig 可能把依赖不满足的项丢掉了）"; exit 1; }
+          echo "==== rkvdec 是否真的编译 ===="
+          find build_dir -path "*linu*/drivers/staging/media/rkvdec" -maxdepth 8 -type d 2>/dev/null
+          ls -l $(find build_dir -path "*linu*/drivers/staging/media/rkvdec/built-in.a" | head -1) 2>/dev/null \
+            || { echo "::error::rkvdec 没被编译进内核"; exit 1; }
+          echo "==== 内核镜像里的 rk3399-vdec 驱动符号 ===="
+          VM=$(find build_dir -path "*linu*/vmlinux" | head -1)
+          grep -c "rk3399-vdec" "$VM" 2>/dev/null || echo "（vmlinux 为二进制，跳过字符串计数）"
+          echo "==== CMA / IOMMU 生效情况 ===="
+          grep -E "^CONFIG_(CMA|CMA_SIZE_MBYTES|IOMMU_SUPPORT|ROCKCHIP_IOMMU)=" "$KCFG"
 
       - name: 整理固件
         id: pack
@@ -274,7 +287,7 @@ jobs:
           - Open-Box: 首次联网后自动安装，日志 /root/openbox-install.log
           EOF
           gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "iStoreOS 24.10 · R4S" --notes-file release.txt
+            gh release create "$TAG" --title "iStoreOS 24.10 · R4S${{ env.ENABLE_HW_DECODE == '1' && ' · 硬解版' || '' }}" --notes-file release.txt
           gh release upload "$TAG" out/* --clobber
           gh release edit "$TAG" --notes-file release.txt
 
