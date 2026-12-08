@@ -1,0 +1,66 @@
+name: 缓存诊断（只读）
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REPO_URL: https://github.com/istoreos/istoreos
+  REPO_BRANCH: istoreos-24.10
+  REPO_COMMIT: fb971407ffd9a094e6f16d9c029f1f580ed5c2ad
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 克隆源码（与正式构建完全一致）
+        working-directory: /mnt/workdir
+        run: |
+          set -e
+          sudo mkdir -p /mnt/workdir && sudo chown "$USER:$GROUPS" /mnt/workdir
+          git init openwrt
+          cd openwrt
+          git remote add origin "$REPO_URL"
+          git fetch --depth=1 origin "$REPO_COMMIT"
+          git checkout -b "$REPO_BRANCH" FETCH_HEAD
+
+      - name: 恢复构建缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            /mnt/workdir/openwrt/staging_dir
+            /mnt/workdir/openwrt/build_dir/host
+            /mnt/workdir/openwrt/dl
+          key: r4s-build-${{ github.run_id }}
+          restore-keys: |
+            r4s-build-
+
+      - name: 打印 stamp 真实状态
+        run: |
+          set +e
+          cd /mnt/workdir/openwrt
+          echo "==== staging_dir 顶层 ===="
+          ls -A staging_dir
+          echo "==== host/stamp（含隐藏文件）数量 ===="
+          ls -A staging_dir/host/stamp 2>/dev/null | wc -l
+          ls -A staging_dir/host/stamp 2>/dev/null | head -15
+          echo "==== toolchain stamp 数量 ===="
+          for d in staging_dir/toolchain-*/stamp; do echo "$d: $(ls -A "$d" 2>/dev/null | wc -l)"; ls -A "$d" 2>/dev/null | head -10; done
+          echo "==== build_dir/host 内 .built* 标记 ===="
+          find build_dir/host -maxdepth 2 -name ".built*" 2>/dev/null | wc -l
+          find build_dir/host -maxdepth 2 -name ".built*" 2>/dev/null | head -5
+          echo "==== 工具链 build_dir ===="
+          ls -d build_dir/toolchain-* 2>/dev/null
+          find build_dir/toolchain-* -maxdepth 3 -name ".built*" 2>/dev/null | wc -l
+          echo "==== 源码与 stamp 的 mtime 对比 ===="
+          stat -c '%y  %n' staging_dir/host/stamp 2>/dev/null
+          stat -c '%y  %n' tools/zlib/Makefile 2>/dev/null
+          stat -c '%y  %n' tmp 2>/dev/null
+          echo "==== 如果 host/stamp 大于 0 个文件，说明缓存有效，缺的是 mtime 顺序 ===="
+          df -hT / | tail -1
