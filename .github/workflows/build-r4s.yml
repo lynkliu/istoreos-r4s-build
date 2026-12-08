@@ -141,12 +141,8 @@ jobs:
           # 这类缓存是可再生的派生数据，直接清掉让它重新拉。
           n1=$(find dl/go-mod-cache -type f -name '*.go' -size 0 2>/dev/null | wc -l)
           echo "空的 .go 文件数: $n1"
-          if [ "$n1" -gt 0 ] || [ ! -d dl/go-mod-cache ]; then
-            rm -rf dl/go-mod-cache tmp/go-build
-            echo "已清理 go-mod-cache / go-build"
-          else
-            echo "Go 模块缓存看起来完整，保留"
-          fi
+          rm -rf dl/go-mod-cache tmp/go-build
+          echo "已清理 go-mod-cache / go-build（约 $(du -sh dl 2>/dev/null | cut -f1) 的 dl 目录保留）
 
       - name: 载入 feeds 配置
         run: |
