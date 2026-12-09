@@ -3,26 +3,42 @@
 set -e
 
 # ---------------------------------------------------------------------------
-# 25.12 起自带 apk 打包，apk 的版本号语法比 opkg 严格：
-#   PKG_VERSION 不能以 v 开头、PKG_RELEASE 不能是纯字母（"beta" → "v0.2.13-rbeta" 直接报
-#   "info field 'version' has invalid value: package version is invalid"）。
-# 第三方 feed（diskman/oaf/nas 等）大量是 opkg 时代的写法，统一在 defconfig 前归一。
+# 25.12 起自带 apk 打包，apk 的版本号语法比 opkg 严格，违规直接报
+#   "info field 'version' has invalid value: package version is invalid"
+# 已知的两种坑（第三方 feed 全是 opkg 时代写法）：
+#   PKG_VERSION:=v0.2.13  + PKG_RELEASE:=beta   → "v0.2.13-rbeta"   非法（v 前缀 + 字母 release）
+#   PKG_VERSION:=1.0-4    + PKG_RELEASE:=       → "1.0-4"           非法（-4 不是 -r4）
+# 统一在 defconfig 前归一：去 v 前缀、"-数字" 补习成 "-r数字"、字母 release 归 1。
 # ---------------------------------------------------------------------------
 echo "== 归一化第三方包的版本号（apk 兼容）=="
+fix_makefile() {
+    mk="$1"; changed=0
+    if grep -qE '^PKG_VERSION:=[vV][0-9]' "$mk"; then
+        sed -i -E 's|^PKG_VERSION:=[vV]([0-9])|PKG_VERSION:=\1|' "$mk"; changed=1
+    fi
+    # 1.0-4 → 1.0-r4（只处理纯数字尾巴，git-24.xxx / 23.278.x 这类不动）
+    if grep -qE '^PKG_VERSION:=[^ #]*[0-9]-[0-9]+[[:space:]]*$' "$mk"; then
+        sed -i -E 's|^PKG_VERSION:=([^ #]*[0-9])-([0-9]+)[[:space:]]*$|PKG_VERSION:=\1-r\2|' "$mk"; changed=1
+    fi
+    # 1.0-beta → 1.0-r1（'-' 后跟字母的尾巴 apk 也不认；git-24.10.1 这类不动）
+    if grep -qE '^PKG_VERSION:=[^ #]*-[A-Za-z]' "$mk" && ! grep -qE '^PKG_VERSION:=[^ #]*-r[0-9]+[[:space:]]*$' "$mk"; then
+        sed -i -E 's|^PKG_VERSION:=([^ #]*[0-9])-[A-Za-z][A-Za-z0-9._]*[[:space:]]*$|PKG_VERSION:=\1-r1|' "$mk"; changed=1
+    fi
+    # 字母开头的 release（beta/alpha）→ 1；已经是 r1/r2 这种的不动
+    if grep -qE '^PKG_RELEASE:=[A-Za-z]' "$mk" && ! grep -qE '^PKG_RELEASE:=r[0-9]+[[:space:]]*$' "$mk"; then
+        sed -i -E 's|^PKG_RELEASE:=[A-Za-z][A-Za-z0-9._-]*[[:space:]]*$|PKG_RELEASE:=1|' "$mk"; changed=1
+    fi
+    [ "$changed" = 1 ] && echo "  修正 $mk"
+}
 if [ -d feeds ]; then
-    fixed=0
-    for mk in $(find feeds -maxdepth 7 -name Makefile -type f 2>/dev/null); do
-        if grep -qE '^PKG_VERSION:=[vV][0-9]' "$mk"; then
-            sed -i -E 's|^PKG_VERSION:=[vV]([0-9])|PKG_VERSION:=\1|' "$mk"
-            fixed=$((fixed+1))
-        fi
-        if grep -qE '^PKG_RELEASE:=[A-Za-z]' "$mk"; then
-            sed -i -E 's|^PKG_RELEASE:=[A-Za-z][A-Za-z0-9._-]*$|PKG_RELEASE:=1|' "$mk"
-            fixed=$((fixed+1))
-        fi
+    for mk in $(find feeds package -maxdepth 7 -name Makefile -type f 2>/dev/null); do
+        fix_makefile "$mk" || true
     done
-    echo "  已修正 $fixed 处（涉及：$(grep -rlE '^PKG_VERSION:=[0-9]' feeds --include=Makefile 2>/dev/null | wc -l) 个包文件里就有版本号）"
 fi
+
+echo "== 归一化后仍可疑的版本号（apk 可能拒绝，供排查）=="
+grep -rhE '^PKG_VERSION:=' feeds package --include=Makefile 2>/dev/null | sort -u | \
+    grep -vE '^PKG_VERSION:=([0-9][0-9A-Za-z._~+-]*)?$' | head -20 || true
 
 echo "== 防御性关闭：ddnsto / linkease / oled / bootstrap 主题 / 全部无线网卡驱动 =="
 for p in ddnsto luci-app-ddnsto luci-i18n-ddnsto-zh-cn \
