@@ -23,6 +23,12 @@ define Package/obv6-ipv6-dns-fix/description
   幂等实现，重复执行不会产生重复规则。
 endef
 
+# 纯脚本包，无源码可编；不覆盖的话默认会在 PKG_BUILD_DIR 里跑 make 并报
+# "No targets specified and no makefile found"
+define Build/Compile
+	true
+endef
+
 define Package/obv6-ipv6-dns-fix/install
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/obv6-fix $(1)/etc/init.d/obv6-fix

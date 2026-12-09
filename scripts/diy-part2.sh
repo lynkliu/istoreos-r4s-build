@@ -37,8 +37,16 @@ if [ -d feeds ]; then
 fi
 
 echo "== 归一化后仍可疑的版本号（apk 可能拒绝，供排查）=="
-grep -rhE '^PKG_VERSION:=' feeds package --include=Makefile 2>/dev/null | sort -u | \
-    grep -vE '^PKG_VERSION:=([0-9][0-9A-Za-z._~+-]*)?$' | head -20 || true
+while IFS= read -r line; do
+    v="${line#PKG_VERSION:=}"
+    v="${v%\r}"
+    case "$v" in *'$'*|'') continue ;; esac
+    if [[ "$v" =~ ^[0-9][0-9A-Za-z._+~]*$ ]] || [[ "$v" =~ -r[0-9]+$ ]]; then
+        continue
+    fi
+    echo "  可疑: $v"
+done < <(grep -rhE '^PKG_VERSION:=' feeds package --include=Makefile 2>/dev/null | sort -u)
+echo "== 报告结束 =="
 
 echo "== 防御性关闭：ddnsto / linkease / oled / bootstrap 主题 / 全部无线网卡驱动 =="
 for p in ddnsto luci-app-ddnsto luci-i18n-ddnsto-zh-cn \
