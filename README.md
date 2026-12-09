@@ -13,7 +13,7 @@
 | 定时 | 每月 1 日 10:00（北京时间）自动跑一次 |
 | 手动 | Actions → `Build iStoreOS R4S` → Run workflow |
 
-构建完自动上传 artifact，并把固件发布到 Release `r4s-24.10`（同一个 tag 会被覆盖更新）。
+构建完自动上传 artifact，并把固件发布到 Release：`hw_decode=0` 出 `r4s-24.10`，`hw_decode=1` 出 `r4s-24.10-hw`（同一个 tag 会被覆盖更新，硬解版不会动基线 release）。
 
 ## 目录结构
 
@@ -27,7 +27,13 @@ package/luci-app-l2tp-vpn/        # 本地软件包：L2TP/IPsec VPN 服务
 files/etc/rc.local                # 开机触发 Open-Box 自动安装
 files/root/openbox-autoinstall.sh # 等待联网 → 安装 Open-Box → 恢复配置
 files/root/openbox-config.tar.gz  # 原机器的 /opt/open-box 配置（etc + data）
+docs/skill/r4s-istoreos-build/    # 项目技能：构建/硬解/排查的口径与脚本
 ```
+
+`docs/skill/r4s-istoreos-build` 是给 AI 助手用的项目技能（`SKILL.md` + `references/` + `scripts/`），
+记录锁定的源码版本、`hw_decode` 开关、HEVC 补丁来源与冲突点、踩过的坑，以及
+`trigger_build.sh`（触发/轮询/下载/校验）和 `verify_firmware.sh`（固件内核核验）。换机器接手时直接把这个目录放进
+`workspace/.user_skills/` 即可生效。
 
 ## 固件内软件（面向用户的）
 
