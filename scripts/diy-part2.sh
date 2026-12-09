@@ -2,6 +2,28 @@
 # DIY 第二步：在 .config 载入之后、make defconfig 之前执行（工作目录 = openwrt 源码根）
 set -e
 
+# ---------------------------------------------------------------------------
+# 25.12 起自带 apk 打包，apk 的版本号语法比 opkg 严格：
+#   PKG_VERSION 不能以 v 开头、PKG_RELEASE 不能是纯字母（"beta" → "v0.2.13-rbeta" 直接报
+#   "info field 'version' has invalid value: package version is invalid"）。
+# 第三方 feed（diskman/oaf/nas 等）大量是 opkg 时代的写法，统一在 defconfig 前归一。
+# ---------------------------------------------------------------------------
+echo "== 归一化第三方包的版本号（apk 兼容）=="
+if [ -d feeds ]; then
+    fixed=0
+    for mk in $(find feeds -maxdepth 7 -name Makefile -type f 2>/dev/null); do
+        if grep -qE '^PKG_VERSION:=[vV][0-9]' "$mk"; then
+            sed -i -E 's|^PKG_VERSION:=[vV]([0-9])|PKG_VERSION:=\1|' "$mk"
+            fixed=$((fixed+1))
+        fi
+        if grep -qE '^PKG_RELEASE:=[A-Za-z]' "$mk"; then
+            sed -i -E 's|^PKG_RELEASE:=[A-Za-z][A-Za-z0-9._-]*$|PKG_RELEASE:=1|' "$mk"
+            fixed=$((fixed+1))
+        fi
+    done
+    echo "  已修正 $fixed 处（涉及：$(grep -rlE '^PKG_VERSION:=[0-9]' feeds --include=Makefile 2>/dev/null | wc -l) 个包文件里就有版本号）"
+fi
+
 echo "== 防御性关闭：ddnsto / linkease / oled / bootstrap 主题 / 全部无线网卡驱动 =="
 for p in ddnsto luci-app-ddnsto luci-i18n-ddnsto-zh-cn \
          linkease luci-app-linkease luci-i18n-linkease-zh-cn \

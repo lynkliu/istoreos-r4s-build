@@ -107,6 +107,7 @@ jobs:
           key: r4s2512-build-${{ github.run_id }}
           restore-keys: |
             r4s2512-build-
+            r4s2512-dl-
 
       - name: 校正 mtime（缓存 stamp 必须新于源码，否则 host 工具全量重编）
         run: |
@@ -312,6 +313,16 @@ jobs:
             /mnt/workdir/openwrt/dl
             /home/runner/.ccache
           key: r4s2512-build-${{ github.run_id }}-always
+
+      - name: 失败时也把源码包/ccache 存下来（只存 dl 和 ccache，避免半成品 staging_dir 污染下次）
+        if: failure()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: |
+            /mnt/workdir/openwrt/dl
+            /home/runner/.ccache
+          key: r4s2512-dl-${{ github.run_id }}
 
       - name: 失败时输出摘要
         if: failure()
