@@ -1,0 +1,320 @@
+name: Build iStoreOS R4S 25.12
+
+on:
+  workflow_dispatch:
+    inputs:
+      lan_ip:
+        description: 'LAN IP（默认 192.168.2.1）'
+        required: false
+        default: '192.168.2.1'
+      hw_decode:
+        description: '内核硬解 rkvdec/hantro（1=开启，0=官方内核）'
+        required: false
+        default: '0'
+  schedule:
+    # 每月 1 日 10:00（北京时间）= UTC 02:00
+    - cron: '0 2 1 * *'
+  push:
+    paths:
+      - 'rk33xx-25.12/**'
+      - 'package/**'
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-r4s-2512
+  cancel-in-progress: false
+
+env:
+  REPO_URL: https://github.com/istoreos/istoreos
+  REPO_BRANCH: istoreos-25.12
+  # 锁定提交：iStoreOS 25.12 分支头 / 内核 6.12.112
+  REPO_COMMIT: d981564d7e2fd77612a948f983dc4815c374f888
+  CONFIG_FILE: rk33xx-25.12/.config
+  FEEDS_CONF: rk33xx-25.12/feeds.conf
+  DIY_P1_SH: scripts/diy-part1.sh
+  DIY_P2_SH: scripts/diy-part2.sh
+  TZ: Asia/Shanghai
+  TAG: r4s-25.12${{ github.event.inputs.hw_decode == '1' && '-hw' || '' }}
+  ENABLE_HW_DECODE: ${{ github.event.inputs.hw_decode || '0' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 释放磁盘空间
+        run: |
+          set +e
+          echo "==== 清理前 ===="; df -hT /
+          sudo rm -rf /opt/hostedtoolcache
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo rm -rf /usr/share/swift /usr/share/powershell /opt/az /usr/local/share/boost
+          sudo rm -rf /usr/local/lib/node_modules /usr/local/share/powershell
+          sudo rm -rf /usr/share/doc/* /usr/share/man/* /var/lib/apt/lists/*
+          sudo docker system prune -af --volumes
+          sudo swapoff -a && sudo rm -f /swapfile /mnt/swapfile
+          sudo apt-get -qq clean
+          echo "==== 清理后 ===="; df -hT /
+          FREE=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+          echo "可用空间: ${FREE}G"
+          if [ "${FREE}" -lt 30 ]; then echo "::error::可用空间不足 30G（${FREE}G），继续编译必挂"; exit 1; fi
+
+      - name: 初始化编译环境
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          set -e
+          sudo timedatectl set-timezone "$TZ"
+          sudo -E apt-get -qq update
+          sudo -E apt-get -qq install -y \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses5-dev libssl-dev python3-setuptools python3-pyelftools \
+            rsync swig unzip zlib1g-dev file wget bc quilt xsltproc cpio zip \
+            libelf-dev device-tree-compiler autoconf automake libtool pkg-config ccache
+          sudo mkdir -p /mnt/workdir
+          sudo chown "$USER:$GROUPS" /mnt/workdir
+          echo "==== 环境 ===="; nproc; free -h; df -hT /mnt/workdir
+
+      - name: 克隆 iStoreOS 源码
+        working-directory: /mnt/workdir
+        run: |
+          set -e
+          git init openwrt
+          cd openwrt
+          git remote add origin "$REPO_URL"
+          git fetch --depth=1 origin "$REPO_COMMIT"
+          git checkout -b "$REPO_BRANCH" FETCH_HEAD
+          git log -1 --format='%h %ad %s' --date=short
+          test "$(git rev-parse HEAD)" = "$REPO_COMMIT" || { echo "::error::源码提交不匹配"; exit 1; }
+          ln -sfn /mnt/workdir/openwrt "$GITHUB_WORKSPACE/openwrt"
+
+      - name: 恢复构建缓存（工具链 / staging_dir / ccache / dl）
+        uses: actions/cache@v4
+        with:
+          path: |
+            /mnt/workdir/openwrt/staging_dir
+            /mnt/workdir/openwrt/build_dir/toolchain-aarch64_generic_gcc-13.3.0_musl
+            /mnt/workdir/openwrt/build_dir/host
+            /mnt/workdir/openwrt/dl
+            /home/runner/.ccache
+          key: r4s2512-build-${{ github.run_id }}
+          restore-keys: |
+            r4s2512-build-
+
+      - name: 校正 mtime（缓存 stamp 必须新于源码，否则 host 工具全量重编）
+        run: |
+          set -e
+          cd /mnt/workdir/openwrt
+          before=$(ls -A staging_dir/host/stamp 2>/dev/null | wc -l)
+          find staging_dir -type f -path '*/stamp/*' -exec touch {} + 2>/dev/null || true
+          find build_dir -maxdepth 3 -type f \( -name '.built*' -o -name '.configured*' -o -name '.prepared*' \) -exec touch {} + 2>/dev/null || true
+          after=$(ls -A staging_dir/host/stamp 2>/dev/null | wc -l)
+          echo "host stamp: ${before} -> ${after}"
+          echo "toolchain stamp: $(ls -A staging_dir/toolchain-*/stamp 2>/dev/null | wc -l)"
+          stat -c '%y  %n' staging_dir/host/stamp/.cmake_installed 2>/dev/null || true
+
+      - name: 缓存内容诊断
+        run: |
+          cd /mnt/workdir/openwrt
+          echo "staging_dir/host/stamp 数量: $(ls staging_dir/host/stamp 2>/dev/null | wc -l)"
+          echo "build_dir/host 目录数: $(ls build_dir/host 2>/dev/null | wc -l)"
+          echo "工具链二进制: $(ls staging_dir/toolchain-*/bin 2>/dev/null | wc -l)"
+          echo "工具链 stamp: $(ls staging_dir/toolchain-*/stamp 2>/dev/null | wc -l)"
+          du -sh staging_dir build_dir/host 2>/dev/null || true
+
+      - name: 限制 ccache 体积
+        run: ccache --max-size=3G || true
+
+      - name: 清理被截断的 Go 模块缓存
+        run: |
+          cd /mnt/workdir/openwrt
+          # dl/go-mod-cache 经 actions/cache 反复存取后出现过截断
+          # （webdav2 报 undefined: base64Encode / no non-test Go files），
+          # 这类缓存是可再生的派生数据，直接清掉让它重新拉。
+          n1=$(find dl/go-mod-cache -type f -name '*.go' -size 0 2>/dev/null | wc -l)
+          echo "空的 .go 文件数: $n1"
+          rm -rf dl/go-mod-cache tmp/go-build
+          echo "已清理 go-mod-cache / go-build"
+
+      - name: 载入 feeds 配置
+        run: |
+          set -e
+          cd openwrt
+          cp "$GITHUB_WORKSPACE/${{ env.FEEDS_CONF }}" feeds.conf
+          cat feeds.conf
+
+      - name: DIY 第一步（内核硬解 + 本地软件包）
+        run: |
+          set -e
+          chmod +x "$GITHUB_WORKSPACE/${{ env.DIY_P1_SH }}"
+          cd openwrt
+          "$GITHUB_WORKSPACE/${{ env.DIY_P1_SH }}"
+
+      - name: 更新 feeds
+        run: |
+          set -e
+          cd openwrt
+          ./scripts/feeds update -a
+          echo "==== 从 feeds 中剔除 ddnsto（远程访问）源码，保证不会进入构建 ===="
+          rm -rf feeds/*/network/services/ddnsto feeds/*/luci/luci-app-ddnsto
+          find feeds -maxdepth 4 -type d \( -name ddnsto -o -name luci-app-ddnsto \) -exec rm -rf {} + 2>/dev/null || true
+          ./scripts/feeds install -a
+          echo "剩余 ddnsto 目录（应为空）："
+          find package feeds -maxdepth 4 -type d \( -name ddnsto -o -name luci-app-ddnsto \) || true
+
+      - name: 载入 .config
+        run: |
+          set -e
+          cp "$GITHUB_WORKSPACE/${{ env.CONFIG_FILE }}" openwrt/.config
+          chmod +x "$GITHUB_WORKSPACE/${{ env.DIY_P2_SH }}"
+          cd openwrt
+          "$GITHUB_WORKSPACE/${{ env.DIY_P2_SH }}"
+
+      - name: 设置 LAN IP
+        run: |
+          set -e
+          cd openwrt
+          SET_IP="${{ github.event.inputs.lan_ip }}"
+          [ -z "$SET_IP" ] && SET_IP="192.168.2.1"
+          sed -i "s/192\.168\.[0-9]*\.[0-9]*/$SET_IP/g" package/base-files/files/bin/config_generate
+          grep -m3 "$SET_IP" package/base-files/files/bin/config_generate || true
+          echo "LAN IP: $SET_IP"
+
+      - name: 展开配置并校验软件包
+        run: |
+          set -e
+          cd openwrt
+          make defconfig
+          echo "==== 设备 ===="
+          grep "CONFIG_TARGET_DEVICE_rockchip_armv8_DEVICE_friendlyarm_nanopi-r4s=y" .config
+          echo "==== 关键软件包（缺任何一个都直接中止，避免白跑 3 小时）===="
+          for p in luci-app-fileassistant luci-app-l2tp-vpn luci-app-dockerman \
+                   luci-app-samba4 luci-app-nfs luci-app-diskman luci-app-mergerfs luci-app-cifs-mount \
+                   luci-app-unishare luci-app-upnp luci-app-wol luci-app-ddns luci-app-eqos \
+                   luci-app-poweroff luci-app-socat luci-app-ttyd luci-app-filetransfer \
+                   luci-app-cpufreq luci-app-fan luci-app-quickstart luci-app-ota \
+                   luci-app-package-manager luci-app-firewall luci-app-argon-config luci-app-oaf \
+                   docker dockerd docker-compose ttyd samba4-server nfs-kernel-server; do
+            if ! grep -q "CONFIG_PACKAGE_${p}=y" .config; then
+              echo "::error::缺少软件包 ${p}（源里没有或名字不对）"
+              exit 1
+            fi
+          done
+          echo "全部关键软件包已就位"
+          echo "BPF 工具链：$(grep '^CONFIG_NEED_BPF_TOOLCHAIN' .config || echo 未设置)（缓存在，跳过编译）"
+          echo "==== 禁止打包的软件（出现任何一个都中止）===="
+          for p in ddnsto luci-app-ddnsto luci-i18n-ddnsto-zh-cn \
+                   linkease luci-app-linkease luci-i18n-linkease-zh-cn \
+                   luci-app-oled luci-i18n-oled-zh-cn; do
+            if grep -q "CONFIG_PACKAGE_${p}=y" .config; then
+              echo "::error::${p} 不应被打进固件，已中止"
+              exit 1
+            fi
+          done
+          echo "禁止项检查通过：无 ddnsto / linkease / oled"
+          echo "==== 内核硬解确认 ===="
+          grep -E "CONFIG_VIDEO_ROCKCHIP_VDEC|CONFIG_VIDEO_HANTRO|CONFIG_MEDIA_SUPPORT" target/linux/rockchip/armv8/config-6.* || true
+
+      - name: 下载依赖包
+        run: |
+          set -e
+          cd openwrt
+          make download -j8 || make download -j1 V=s
+          find dl -size -1024c -exec rm -f {} \;
+
+      - name: 编译固件
+        run: |
+          set -e
+          cd openwrt
+          echo "编译线程: $(nproc)"
+          make -j$(nproc) || make -j1 V=s
+          df -hT
+
+      - name: 校验硬解符号真的进了内核（仅硬解构建时执行）
+        if: env.ENABLE_HW_DECODE == '1'
+        run: |
+          set -e
+          cd openwrt
+          KCFG=$(find build_dir -path "*linux-rockchip_armv8/linux-6.*/.config" | head -1)
+          echo "内核配置: $KCFG"
+          grep -E "^CONFIG_(MEDIA_SUPPORT|STAGING_MEDIA|VIDEO_ROCKCHIP_VDEC|VIDEO_HANTRO|ROCKCHIP_IOMMU|IOMMU_IO_PGTABLE_LPAE)=" "$KCFG" \
+            || { echo "::error::硬解符号没进内核配置（olddefconfig 可能把依赖不满足的项丢掉了）"; exit 1; }
+          echo "==== rkvdec 是否真的编译 ===="
+          find build_dir -path "*linu*/drivers/staging/media/rkvdec" -maxdepth 8 -type d 2>/dev/null
+          ls -l $(find build_dir -path "*linu*/drivers/staging/media/rkvdec/built-in.a" | head -1) 2>/dev/null \
+            || { echo "::error::rkvdec 没被编译进内核"; exit 1; }
+          echo "==== 内核镜像里的 rk3399-vdec 驱动符号 ===="
+          VM=$(find build_dir -path "*linu*/vmlinux" | head -1)
+          grep -c "rk3399-vdec" "$VM" 2>/dev/null || echo "（vmlinux 为二进制，跳过字符串计数）"
+          echo "==== CMA / IOMMU 生效情况 ===="
+          grep -E "^CONFIG_(CMA|CMA_SIZE_MBYTES|IOMMU_SUPPORT|ROCKCHIP_IOMMU)=" "$KCFG"
+
+      - name: 整理固件
+        id: pack
+        run: |
+          set -e
+          cd openwrt/bin/targets/rockchip/armv8
+          ls -lh
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp -v *nanopi-r4s*.img.gz "$GITHUB_WORKSPACE/out/"
+          cp -v *nanopi-r4s*.img.gz.sha256 "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+          cp -v sha256sums "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+          ls -lh "$GITHUB_WORKSPACE/out"
+          test -n "$(ls -A "$GITHUB_WORKSPACE/out"/*.img.gz 2>/dev/null)"
+          echo "FILE_DATE=_$(date +%Y%m%d%H%M)" >> "$GITHUB_ENV"
+          echo "status=success" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 artifact
+        if: steps.pack.outputs.status == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iStoreOS-R4S-25.12${{ env.FILE_DATE }}
+          path: out/
+
+      - name: 发布到 Releases
+        if: steps.pack.outputs.status == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          cat > release.txt <<EOF
+          iStoreOS 25.12 · NanoPi R4S（自动构建）
+
+          - 设备: FriendlyElec NanoPi R4S (rockchip/armv8)
+          - 源码: ${REPO_URL} (${REPO_BRANCH})
+          - 构建时间: $(date +"%Y-%m-%d %H:%M %Z")
+          - 管理地址: 192.168.2.1（root / password）
+          - 版本: 25.12-${REPO_COMMIT:0:8} / 内核 6.12.112
+          - 内核: $([ "$ENABLE_HW_DECODE" = "1" ] && echo "已启用 Rockchip VPU 硬解（rkvdec，刷机后 ls /dev/video*）" || echo "官方配置，未启用硬解（ENABLE_HW_DECODE=0）")
+          - 预装: L2TP/IPsec VPN 服务（服务 → L2TP/IPsec VPN 服务）
+          - Open-Box: 首次联网后自动安装，日志 /root/openbox-install.log
+          EOF
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "iStoreOS 25.12 · R4S${{ env.ENABLE_HW_DECODE == '1' && ' · 硬解版' || '' }}" --notes-file release.txt
+          gh release upload "$TAG" out/* --clobber
+          gh release edit "$TAG" --notes-file release.txt
+
+      - name: 保存构建缓存（仅在构建成功后保存，避免半成品缓存）
+        if: success()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: |
+            /mnt/workdir/openwrt/staging_dir
+            /mnt/workdir/openwrt/build_dir/host
+            /mnt/workdir/openwrt/dl
+            /home/runner/.ccache
+          key: r4s2512-build-${{ github.run_id }}-always
+
+      - name: 失败时输出摘要
+        if: failure()
+        run: |
+          echo "编译失败，请到本 run 里失败的那一步查看日志尾部。"
+          df -hT

@@ -76,8 +76,10 @@ echo "== 给 rkvdec 补 HEVC(H.265) 后端 =="
 KVER=$(ls target/linux/rockchip/patches-6.* -d 2>/dev/null | head -1 | sed 's|.*patches-||')
 PDIR="target/linux/rockchip/patches-${KVER:-6.6}"
 mkdir -p "$PDIR"
-cp "$GITHUB_WORKSPACE/rk33xx-24.10/kernel-patches/rkvdec-hevc-6.6.patch" \
-   "$PDIR/950-rkvdec-add-hevc-backend.patch"
+CFG_DIR=$(dirname "${CONFIG_FILE:-rk33xx-24.10/.config}")
+PATCH_SRC="$GITHUB_WORKSPACE/$CFG_DIR/kernel-patches/rkvdec-hevc.patch"
+[ -f "$PATCH_SRC" ] || PATCH_SRC="$GITHUB_WORKSPACE/$CFG_DIR/kernel-patches/rkvdec-hevc-6.6.patch"
+cp "$PATCH_SRC" "$PDIR/950-rkvdec-add-hevc-backend.patch"
 echo "  -> $PDIR/950-rkvdec-add-hevc-backend.patch ($(wc -l < "$PDIR/950-rkvdec-add-hevc-backend.patch") 行)"
 
 # 落盘前先原地验证一次：能干净打到官方 6.6 驱动上再继续
