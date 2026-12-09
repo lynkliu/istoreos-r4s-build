@@ -24,6 +24,7 @@ rk33xx-24.10/feeds.conf           # 含 store / third_party / nas 等第三方�
 scripts/diy-part1.sh              # 内核 VPU 符号写入 + 拷入本地软件包
 scripts/diy-part2.sh              # 关闭不用的包 + 拷入 files 覆盖层
 package/luci-app-l2tp-vpn/        # 本地软件包：L2TP/IPsec VPN 服务
+package/obv6-ipv6-dns-fix/        # 本地软件包：IPv6 放行 + DNS 策略修复
 files/etc/rc.local                # 开机触发 Open-Box 自动安装
 files/root/openbox-autoinstall.sh # 等待联网 → 安装 Open-Box → 恢复配置
 files/root/openbox-config.tar.gz  # 原机器的 /opt/open-box 配置（etc + data）
@@ -43,15 +44,15 @@ WireGuard 工具、磁盘管理、Samba、NFS、CIFS 挂载、磁盘合并、USB
 Docker（含 compose）、风扇控制、CPU 频率调节、上网行为管理（oaf）。
 
 **没打进去**（体积或场景不需要）：ddnsto 远程访问、LinkEase 异地组网、OLED 小屏、bootstrap 主题。
-## 自建 IPK（`ipk/` 目录）
+## 自建包（`package/` 目录，全部编进固件）
 
-| 文件 | 用途 |
+| 包 | 作用 |
 |---|---|
-| `ipk/obv6-ipv6-dns-fix_1.0.0_all.ipk` | **不打包进固件**，刷机后手动装：`opkg install obv6-ipv6-dns-fix_1.0.0_all.ipk` |
-| `ipk/obv6-ipv6-dns-fix_1.0.0_all.run` | 同一包的 iStoreOS 离线包格式：iStore「手动安装」直接上传，或终端 `sh obv6-ipv6-dns-fix_1.0.0_all.run` |
-| `ipk/luci-app-l2tp-vpn_1.0.0_all.ipk` | 固件里已内置编译版，这个 IPK 仅供备份 / 装到其它设备 |
+| `package/obv6-ipv6-dns-fix/` | 放行 LAN 终端经软路由直连 IPv6（清 Open-Box 在 fw4 / sing-box 里注入的 v6 封锁），并把 DNS 策略恢复为 prefer_ipv4 且保留 AAAA。两个 procd 服务：`obv6-fix` 常驻守护、`obv6-dns` 开机一次性修复。幂等。 |
+| `package/luci-app-l2tp-vpn/` | L2TP/IPsec VPN 服务端，LuCI 界面在“服务 → L2TP/IPsec VPN 服务”。 |
 
-以上文件都直接在本私有仓库里下载即可（Code → ipk 目录 → 选中文件 → Download）。
+两个包都随固件编译，装好即用：`obv6` 安装钩子会自动 `enable` 并立刻跑一遍（写镜像时不执行）。
+不再提供 `.ipk` 离线包 —— 25.12 起系统包管理器换成 apk，`.ipk` 装不上。
 
 ## 硬解验证（刷机后）
 
