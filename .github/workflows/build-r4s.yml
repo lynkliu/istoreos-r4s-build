@@ -268,6 +268,9 @@ jobs:
           cp -v *nanopi-r4s*.img.gz "$GITHUB_WORKSPACE/out/"
           cp -v *nanopi-r4s*.img.gz.sha256 "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
           cp -v sha256sums "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+          # 自建包也一起发到 Release（24.10 出 .ipk，25.12 出 .apk），方便单独装到别的设备
+          find bin/packages -type f \( -name 'obv6-ipv6-dns-fix*' -o -name 'luci-app-l2tp-vpn*' \) \
+            -exec cp -v {} "$GITHUB_WORKSPACE/out/" \; 2>/dev/null || true
           ls -lh "$GITHUB_WORKSPACE/out"
           test -n "$(ls -A "$GITHUB_WORKSPACE/out"/*.img.gz 2>/dev/null)"
           echo "FILE_DATE=_$(date +%Y%m%d%H%M)" >> "$GITHUB_ENV"
