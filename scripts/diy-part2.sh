@@ -48,6 +48,20 @@ while IFS= read -r line; do
 done < <(grep -rhE '^PKG_VERSION:=' feeds package --include=Makefile 2>/dev/null | sort -u)
 echo "== 报告结束 =="
 
+# ---------------------------------------------------------------------------
+# 内核 6.12 删掉了老的 ntfs 只读驱动（kmod-fs-ntfs），只剩 kmod-fs-ntfs3；
+# diskman 等包仍写死 +kmod-fs-ntfs，导致镜像装配阶段 apk 报
+#   "kmod-fs-ntfs (no such package) required by luci-app-diskman"
+# 内核里没有旧 ntfs 定义时，把依赖统一改指向 ntfs3（6.6 的 24.10 线不受影响）。
+# ---------------------------------------------------------------------------
+if [ -f package/kernel/linux/modules/fs.mk ] && ! grep -qE '^define KernelPackage/fs-ntfs$' package/kernel/linux/modules/fs.mk; then
+    echo "== 内核无旧 ntfs 驱动：把 kmod-fs-ntfs 依赖改到 kmod-fs-ntfs3 =="
+    for mk in $(grep -rlE 'kmod-fs-ntfs([^-0-9A-Za-z]|$)' feeds package --include=Makefile 2>/dev/null); do
+        sed -i -E 's/kmod-fs-ntfs([^-0-9A-Za-z]|$)/kmod-fs-ntfs3\1/g' "$mk"
+        echo "  ntfs → ntfs3: $mk"
+    done
+fi
+
 echo "== 防御性关闭：ddnsto / linkease / oled / bootstrap 主题 / 全部无线网卡驱动 =="
 for p in ddnsto luci-app-ddnsto luci-i18n-ddnsto-zh-cn \
          linkease luci-app-linkease luci-i18n-linkease-zh-cn \
