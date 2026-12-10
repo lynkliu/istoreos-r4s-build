@@ -11,9 +11,6 @@ on:
         description: '内核硬解 rkvdec/hantro（1=开启，0=官方内核）'
         required: false
         default: '0'
-  schedule:
-    # 每月 1 日 10:00（北京时间）= UTC 02:00
-    - cron: '0 2 1 * *'
   push:
     paths:
       - 'rk33xx-24.10/**'
