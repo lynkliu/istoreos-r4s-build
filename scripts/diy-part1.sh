@@ -138,15 +138,19 @@ done
 
 # ---------------------------------------------------------------------------
 # 只构建 NanoPi R4S 一个型号。
-# iStoreOS 的 rockchip/armv8 默认把 TARGET_DEVICES 里 20+ 个设备全部出镜像
-# （r2s/r3s/r4se/r5s/r6s/radxa 系...，每个 ~135MB），既拖慢构建，也会把无关
-# 型号的固件塞进 Release。这里清空 TARGET_DEVICES 后只加回 R4S。
+# iStoreOS 的 rockchip/armv8 把设备分散在 image/*.mk 里：armv8.mk 有一批，
+# 末尾还 include 了 legacy.mk（easepi / cyber / radxa / lyt 等十几个），
+# 所以只改 armv8.mk 仍会产出一堆别的型号镜像。这里把所有 *.mk 的
+# TARGET_DEVICES 全部注掉，再统一只加回 R4S。
 # ---------------------------------------------------------------------------
-ARM8_MK="target/linux/rockchip/image/armv8.mk"
-if [ -f "$ARM8_MK" ]; then
+IMG_MK_DIR="target/linux/rockchip/image"
+if [ -d "$IMG_MK_DIR" ]; then
     echo "== 限定只出 NanoPi R4S 镜像 =="
-    sed -i -E 's/^TARGET_DEVICES \+= /#TARGET_DEVICES += /' "$ARM8_MK"
-    printf '\n# 仅构建 NanoPi R4S\nTARGET_DEVICES += friendlyarm_nanopi-r4s\n' >> "$ARM8_MK"
-    grep -c '^TARGET_DEVICES' "$ARM8_MK" | sed 's/^/   保留的 TARGET_DEVICES 行数: /'
-    grep '^TARGET_DEVICES' "$ARM8_MK"
+    for mk in "$IMG_MK_DIR"/*.mk; do
+        [ -f "$mk" ] || continue
+        sed -i -E 's/^TARGET_DEVICES \+= /#TARGET_DEVICES += /' "$mk"
+        echo "   $(basename "$mk"): 已注掉 $(grep -c '^#TARGET_DEVICES' "$mk") 条"
+    done
+    printf '\n# 仅构建 NanoPi R4S\nTARGET_DEVICES += friendlyarm_nanopi-r4s\n' >> "$IMG_MK_DIR/armv8.mk"
+    echo "   最终 TARGET_DEVICES: $(grep -h '^TARGET_DEVICES' "$IMG_MK_DIR"/armv8.mk)"
 fi
