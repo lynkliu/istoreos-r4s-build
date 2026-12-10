@@ -135,3 +135,18 @@ for d in "$GITHUB_WORKSPACE"/package/*/; do
     cp -rf "$d." "package/$name/"
     echo "  -> package/$name"
 done
+
+# ---------------------------------------------------------------------------
+# 只构建 NanoPi R4S 一个型号。
+# iStoreOS 的 rockchip/armv8 默认把 TARGET_DEVICES 里 20+ 个设备全部出镜像
+# （r2s/r3s/r4se/r5s/r6s/radxa 系...，每个 ~135MB），既拖慢构建，也会把无关
+# 型号的固件塞进 Release。这里清空 TARGET_DEVICES 后只加回 R4S。
+# ---------------------------------------------------------------------------
+ARM8_MK="target/linux/rockchip/image/armv8.mk"
+if [ -f "$ARM8_MK" ]; then
+    echo "== 限定只出 NanoPi R4S 镜像 =="
+    sed -i -E 's/^TARGET_DEVICES \+= /#TARGET_DEVICES += /' "$ARM8_MK"
+    printf '\n# 仅构建 NanoPi R4S\nTARGET_DEVICES += friendlyarm_nanopi-r4s\n' >> "$ARM8_MK"
+    grep -c '^TARGET_DEVICES' "$ARM8_MK" | sed 's/^/   保留的 TARGET_DEVICES 行数: /'
+    grep '^TARGET_DEVICES' "$ARM8_MK"
+fi
