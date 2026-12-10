@@ -303,6 +303,31 @@ jobs:
           gh release upload "$TAG" out/* --clobber
           gh release edit "$TAG" --notes-file release.txt
 
+          # ---- 归档：固定 tag 永远是最新，另在 archive 里存按日期命名的副本，每版只留最近 3 次 ----
+          DATE=$(date +%Y%m%d)
+          A_TAG=archive
+          gh release view "$A_TAG" >/dev/null 2>&1 || \
+            gh release create "$A_TAG" --title "历史归档 · 每版保留最近 3 次" \
+              --notes "每次成功构建的固件副本，文件名格式：版本__日期__原文件名。仅保留最近 3 次。"
+          ARC=$(mktemp -d)
+          for f in out/*.img.gz; do
+            cp "$f" "$ARC/${TAG}__${DATE}__$(basename "$f")"
+          done
+          ( cd "$ARC" && sha256sum *__"${DATE}"__*.img.gz > "${TAG}__${DATE}__sha256sums.txt" )
+          gh release upload "$A_TAG" "$ARC"/* --clobber
+
+          names=$(gh release view "$A_TAG" --json assets -q '.assets[].name')
+          prefixes=$(echo "$names" | sed -nE 's/^(.+)__[0-9]{8}__.*/\1/p' | sort -u)
+          for p in $prefixes; do
+            ds=$(echo "$names" | sed -nE "s/^${p}__([0-9]{8})__.*/\1/p" | sort -u)
+            for d in $(echo "$ds" | head -n -3); do
+              for n in $(echo "$names" | grep -F "${p}__${d}__"); do
+                echo "  清理旧归档: $n"
+                gh release delete-asset "$A_TAG" "$n" -y
+              done
+            done
+          done
+
       - name: 保存构建缓存（仅在构建成功后保存，避免半成品缓存）
         if: success()
         uses: actions/cache/save@v4
