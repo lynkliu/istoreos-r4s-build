@@ -48,11 +48,34 @@ Docker（含 compose）、风扇控制、CPU 频率调节、上网行为管理�
 
 | 包 | 作用 |
 |---|---|
-| `package/obv6-ipv6-dns-fix/` | 放行 LAN 终端经软路由直连 IPv6（清 Open-Box 在 fw4 / sing-box 里注入的 v6 封锁），并把 DNS 策略恢复为 prefer_ipv4 且保留 AAAA。两个 procd 服务：`obv6-fix` 常驻守护、`obv6-dns` 开机一次性修复。幂等。 |
+| `package/obv6-ipv6-dns-fix/` | 放行 LAN 终端经软路由直连 IPv6（清 Open-Box 在 fw4 / sing-box 里注入的 v6 封锁），并守护 DNS 策略为 prefer_ipv4 且保留 AAAA。`obv6-fix` 常驻守护放行规则；`obv6-dns` 自 1.1.2 起改为 cron 每分钟检查（procd 守护会被 open-box 内核重启挂起，实测失败），修复后冷却 10 分钟。幂等。 |
 | `package/luci-app-l2tp-vpn/` | L2TP/IPsec VPN 服务端，LuCI 界面在“服务 → L2TP/IPsec VPN 服务”。 |
 
-两个包都随固件编译，装好即用：`obv6` 安装钩子会自动 `enable` 并立刻跑一遍（写镜像时不执行）。
+两个包都随固件编译，装好即用：`obv6` 安装钩子会自动 `enable` 并立刻跑一遍（写镜像时不执行）；
+编进固件时靠 `etc/rc.d/S98obv6-fix`、`S99obv6-dns` 链接开机自启。
 不再提供 `.ipk` 离线包 —— 25.12 起系统包管理器换成 apk，`.ipk` 装不上。
+
+### obv6 1.1.2 行为说明
+
+Open-Box 升级/重启内核会把 `dns.strategy` 重置成 `ipv4_only`，导致所有 AAAA 查询空应答、
+IPv6 完全解析不出来。1.1.2 的守护链路：
+
+```
+cron（每分钟）→ /usr/sbin/obv6-dns-check.sh
+                 ├─ 读 /opt/open-box/etc/config.json 的 dns.strategy
+                 ├─ 已是 prefer_ipv4 → 退出
+                 ├─ 10 分钟冷却内 → 只记日志
+                 └─ 否则调 obv6-dns-fix.sh 改回 prefer_ipv4 并重启 open-box
+```
+
+刷机后自查：
+
+```sh
+jq -r .dns.strategy /opt/open-box/etc/config.json   # prefer_ipv4
+nslookup -type=AAAA www.taobao.com 127.0.0.1        # 2408: 开头的地址
+crontab -l | grep obv6                              # 每分钟检查条目
+tail -5 /var/log/obv6-dns.log
+```
 
 ## 硬解验证（刷机后）
 

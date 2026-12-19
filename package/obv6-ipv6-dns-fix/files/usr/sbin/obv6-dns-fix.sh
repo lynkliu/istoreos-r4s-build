@@ -30,6 +30,8 @@ if [ "$cur" = "prefer_ipv4" ]; then
 else
 	ts=$(date +%Y%m%d-%H%M%S)
 	cp "$CFG" "$CFG.bak-$ts"
+	# 1.1.0：备份只留最近 5 个，防止守护长期运行堆积
+	ls -1t "$CFG".bak-* 2>/dev/null | tail -n +6 | while IFS= read -r f; do rm -f "$f"; done
 	if ! jq '.dns.strategy="prefer_ipv4"' "$CFG" > "$CFG.tmp" 2>/dev/null; then
 		echo "[错误] jq 写入失败"
 		exit 1
