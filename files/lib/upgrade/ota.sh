@@ -1,6 +1,21 @@
 
 type 'board_name' >/dev/null 2>/dev/null || . /lib/functions.sh
 
+# 自建多源：固件更新界面会把这些线全部列出来供选择。
+# 优先读 uci 的 ota.network.sources（list 类型，空格分隔），
+# 没有配置时回落到内置的 4 条线。
+export_ota_sources() {
+	local list="$(uci -q get ota.network.sources)"
+	if [ -z "$list" ]; then
+		list="https://github.com/lynkliu/istoreos-r4s-build/releases/download/r4s-24.10 \
+https://github.com/lynkliu/istoreos-r4s-build/releases/download/r4s-24.10-hw \
+https://github.com/lynkliu/istoreos-r4s-build/releases/download/r4s-25.12 \
+https://github.com/lynkliu/istoreos-r4s-build/releases/download/r4s-25.12-hw"
+	fi
+	echo "$list" | tr ' ' '\n' | sed '/^$/d'
+	return 0
+}
+
 export_ota_url() {
 	# 自建固件：/etc/config/ota 里配了 url_base 就优先用它（指向自己的 Release）
 	local custom="$(uci -q get ota.network.url_base)"

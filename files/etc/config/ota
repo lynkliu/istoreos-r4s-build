@@ -1,3 +1,7 @@
 config global 'network'
 	option url_base 'https://github.com/lynkliu/istoreos-r4s-build/releases/download/r4s-24.10'
+	list sources 'https://github.com/lynkliu/istoreos-r4s-build/releases/download/r4s-24.10'
+	list sources 'https://github.com/lynkliu/istoreos-r4s-build/releases/download/r4s-24.10-hw'
+	list sources 'https://github.com/lynkliu/istoreos-r4s-build/releases/download/r4s-25.12'
+	list sources 'https://github.com/lynkliu/istoreos-r4s-build/releases/download/r4s-25.12-hw'
 #	option ipv4 '0'

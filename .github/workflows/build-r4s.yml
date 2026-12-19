@@ -351,17 +351,15 @@ jobs:
             done
           done
 
-      - name: 保存构建缓存（仅在构建成功后保存，避免半成品缓存）
-        if: success()
+      - name: 失败时也把源码包/ccache 存下来（只存 dl 和 ccache，避免半成品 staging_dir 污染下次）
+        if: failure()
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
           path: |
-            /mnt/workdir/openwrt/staging_dir
-            /mnt/workdir/openwrt/build_dir/host
             /mnt/workdir/openwrt/dl
             /home/runner/.ccache
-          key: r4s-build-${{ github.run_id }}-always
+          key: r4s-dl-${{ github.run_id }}
 
       - name: 失败时输出摘要
         if: failure()
