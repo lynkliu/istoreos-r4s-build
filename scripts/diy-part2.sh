@@ -100,6 +100,31 @@ if [ -d "$GITHUB_WORKSPACE/files" ]; then
     find files -maxdepth 3 -type f | sed 's|^|  |' | head -20
 fi
 
+echo "== 固件版本号注入（OTA 判断新旧的唯一依据）=="
+BUILD_TS="${BUILD_TS:-$(date -u +%Y%m%d%H%M)}"
+REL_FILE=package/base-files/files/etc/openwrt_release
+if [ -f "$REL_FILE" ]; then
+    sed -i "s|^DISTRIB_REVISION=.*|DISTRIB_REVISION='b${BUILD_TS}'|" "$REL_FILE"
+    sed -i "s|^DISTRIB_DESCRIPTION=.*|DISTRIB_DESCRIPTION='%D %V b${BUILD_TS}'|" "$REL_FILE"
+    echo "  REVISION => b${BUILD_TS}"
+    cat "$REL_FILE" | sed 's|^|    |'
+else
+    echo "  !! 未找到 $REL_FILE"
+fi
+
+echo "== OTA 源指向自建 Release =="
+case "$REPO_BRANCH" in
+    *25.12*) OTA_TAG=r4s-25.12 ;;
+    *)       OTA_TAG=r4s-24.10 ;;
+esac
+[ "$ENABLE_HW_DECODE" = "1" ] && OTA_TAG="${OTA_TAG}-hw"
+OTA_BASE="https://github.com/lynkliu/istoreos-r4s-build/releases/download/${OTA_TAG}"
+if [ -f files/etc/config/ota ]; then
+    sed -i "s|^\([[:space:]]*option url_base\).*|\1 '${OTA_BASE}'|" files/etc/config/ota
+    echo "  ${OTA_TAG} => ${OTA_BASE}"
+    sed 's|^|    |' files/etc/config/ota
+fi
+
 echo "== quickstart 覆盖层确认（去易有云）=="
 QS_JS="files/www/luci-static/quickstart/index.js"
 QS_HTM="files/usr/lib/lua/luci/view/quickstart/main.htm"

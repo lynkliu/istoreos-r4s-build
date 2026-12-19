@@ -79,6 +79,11 @@ jobs:
           sudo chown "$USER:$GROUPS" /mnt/workdir
           echo "==== 环境 ===="; nproc; free -h; df -hT /mnt/workdir
 
+      - name: 生成构建版本标记
+        run: |
+          echo "BUILD_TS=$(date -u +%Y%m%d%H%M)" >> "$GITHUB_ENV"
+          echo "本次构建版本标记: b$(date -u +%Y%m%d%H%M)"
+
       - name: 克隆 iStoreOS 源码
         working-directory: /mnt/workdir
         run: |
@@ -302,6 +307,24 @@ jobs:
             gh release create "$TAG" --title "iStoreOS 25.12 · R4S${{ env.ENABLE_HW_DECODE == '1' && ' · 硬解版' || '' }}" --notes-file release.txt
           gh release upload "$TAG" out/* --clobber
           gh release edit "$TAG" --notes-file release.txt
+
+          # ---- 生成 OTA 索引：设备端 luci-app-ota 从本 release 拉这三个文件 ----
+          ORF=$(find openwrt/build_dir -maxdepth 4 -path "*/root-*/etc/openwrt_release" 2>/dev/null | head -1)
+          [ -n "$ORF" ] || ORF=openwrt/bin/targets/rockchip/armv8/version.buildinfo
+          REL=$(grep -m1 DISTRIB_RELEASE "$ORF" | tr -d "'" | cut -d= -f2)
+          REV=$(grep -m1 DISTRIB_REVISION "$ORF" | tr -d "'" | cut -d= -f2)
+          VER="${REL}-${REV}"
+          IMG=$(basename "$(ls out/*.img.gz | head -1)")
+          SUM=$(sha256sum "out/$IMG" | cut -d' ' -f1)
+          OTA=$(mktemp -d)
+          printf '[iStoreOS %s %s](%s)\n\nSHA256: %s\n' "$REL" "$REV" "$IMG" "$SUM" > "$OTA/version.latest"
+          printf '%s\n' "$VER" > "$OTA/version.index"
+          printf 'iStoreOS %s %s\n\n- 构建时间：%s\n- 目标：%s\n- 内核硬解：%s\n- 固件：%s\n' \
+            "$REL" "$REV" "$(date +'%Y-%m-%d %H:%M %Z')" "$TAG" \
+            "$([ "$ENABLE_HW_DECODE" = "1" ] && echo 是 || echo 否)" "$IMG" > "$OTA/log_${VER}.log"
+          gh release upload "$TAG" "$OTA"/* --clobber
+          echo "==== OTA 索引 ===="
+          cat "$OTA/version.latest"; echo "--- index ---"; cat "$OTA/version.index"
 
           # ---- 归档：固定 tag 永远是最新，另在 archive 里存按日期命名的副本，每版只留最近 3 次 ----
           DATE=$(date +%Y%m%d)
