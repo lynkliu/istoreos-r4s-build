@@ -100,5 +100,19 @@ if [ -d "$GITHUB_WORKSPACE/files" ]; then
     find files -maxdepth 3 -type f | sed 's|^|  |' | head -20
 fi
 
+echo "== quickstart 覆盖层确认（去易有云）=="
+QS_JS="files/www/luci-static/quickstart/index.js"
+QS_HTM="files/usr/lib/lua/luci/view/quickstart/main.htm"
+if [ -f "$QS_JS" ]; then
+    echo "  index.js: $(wc -c < "$QS_JS") 字节, linkease 残留引用 $(grep -o 'linkease' "$QS_JS" | wc -l) 处, md5 $(md5sum "$QS_JS" | cut -d' ' -f1)"
+else
+    echo "  !! 缺少 $QS_JS"
+fi
+if [ -f "$QS_HTM" ]; then
+    echo "  main.htm: $(wc -c < "$QS_HTM") 字节, $(grep -o 'quickstart/index.js?v=[^"]*' "$QS_HTM")"
+else
+    echo "  !! 缺少 $QS_HTM"
+fi
+
 echo "== 关键软件包确认 =="
 grep -E "CONFIG_PACKAGE_luci-app-(store|fileassistant|l2tp-vpn|eqos|poweroff|socat|dockerman|samba4|diskman|nfs|mergerfs|cifs-mount|unishare|upnp|wol|ddns|fan|cpufreq|quickstart|ota|package-manager|firewall|ttyd|filetransfer|argon-config|oaf)=" .config || true
