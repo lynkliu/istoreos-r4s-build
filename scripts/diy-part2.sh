@@ -100,6 +100,13 @@ if [ -d "$GITHUB_WORKSPACE/files" ]; then
     find files -maxdepth 3 -type f | sed 's|^|  |' | head -20
 fi
 
+# 25.12 的 quickstart 已重构为 0.18.0（app.js + 卡片运行时，磁贴首页），
+# 24.10 的单文件 bundle 覆盖上去必然白屏，必须剔除，用固件自带的版本
+if echo "$REPO_BRANCH" | grep -q "25\.12"; then
+    rm -rf files/www/luci-static/quickstart files/usr/lib/lua/luci/view/quickstart
+    echo "== 25.12：已剔除 24.10 的 quickstart 覆盖层（保留固件自带 0.18.0）=="
+fi
+
 echo "== 固件版本号注入（OTA 判断新旧的唯一依据）=="
 BUILD_TS="${BUILD_TS:-$(date -u +%Y%m%d%H%M)}"
 REL_FILE=package/base-files/files/etc/openwrt_release
@@ -128,12 +135,16 @@ fi
 echo "== quickstart 覆盖层确认（去易有云）=="
 QS_JS="files/www/luci-static/quickstart/index.js"
 QS_HTM="files/usr/lib/lua/luci/view/quickstart/main.htm"
-if [ -f "$QS_JS" ]; then
+if echo "$REPO_BRANCH" | grep -q "25\.12"; then
+    echo "  25.12 分支：跳过（固件自带 0.18.0 磁贴首页，不做覆盖）"
+elif [ -f "$QS_JS" ]; then
     echo "  index.js: $(wc -c < "$QS_JS") 字节, linkease 残留引用 $(grep -o 'linkease' "$QS_JS" | wc -l) 处, md5 $(md5sum "$QS_JS" | cut -d' ' -f1)"
 else
     echo "  !! 缺少 $QS_JS"
 fi
-if [ -f "$QS_HTM" ]; then
+if echo "$REPO_BRANCH" | grep -q "25\.12"; then
+    :
+elif [ -f "$QS_HTM" ]; then
     echo "  main.htm: $(wc -c < "$QS_HTM") 字节, $(grep -o 'quickstart/index.js?v=[^"]*' "$QS_HTM")"
 else
     echo "  !! 缺少 $QS_HTM"
