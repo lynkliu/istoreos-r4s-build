@@ -1,0 +1,48 @@
+#!/bin/sh
+# R4S 定制：开放 U 盘 SMB 共享（/mnt/usb6-1 → usb），并允许 root 登录 SMB
+# 由 uci-defaults 机制在固件首次启动时执行一次；不保留配置刷机后会重建。
+# 注意：本文件不进仓库任何密钥，root 的 SMB 密码在设备上随机生成后写 /root/smb-usb.txt
+
+# 1) OpenWrt 默认在 samba 模板里禁 root 登录（invalid users = root），注释掉
+if [ -f /etc/samba/smb.conf.template ]; then
+	sed -i 's/^[[:space:]]*invalid users = root/\t# invalid users = root (r4s: allow root for usb share)/' /etc/samba/smb.conf.template
+fi
+
+# 2) 共享段兜底（正常情况下 /etc/config/samba4 已随固件带上）
+if ! uci -q get samba4.@sambashare[0] >/dev/null 2>&1; then
+	uci add samba4 sambashare >/dev/null
+fi
+if [ -z "$(uci -q get samba4.@sambashare[0].name)" ]; then
+	uci set samba4.@sambashare[0].name='usb'
+	uci set samba4.@sambashare[0].path='/mnt/usb6-1'
+	uci set samba4.@sambashare[0].read_only='no'
+	uci set samba4.@sambashare[0].guest_ok='no'
+	uci set samba4.@sambashare[0].users='root'
+	uci set samba4.@sambashare[0].create_mask='0666'
+	uci set samba4.@sambashare[0].dir_mask='0777'
+	uci set samba4.@sambashare[0].force_root='1'
+	uci set samba4.@sambashare[0].browseable='yes'
+	uci commit samba4
+fi
+
+# 3) root 的 SMB 密码：没有才建，已有的绝不动
+if command -v pdbedit >/dev/null 2>&1 && command -v smbpasswd >/dev/null 2>&1; then
+	if ! pdbedit -L 2>/dev/null | grep -q '^root:'; then
+		P=$(dd if=/dev/urandom bs=1 count=12 2>/dev/null | od -An -tx1 | tr -d ' \n' | cut -c1-16)
+		if [ -n "$P" ]; then
+			printf '%s\n%s\n' "$P" "$P" | smbpasswd -a -s root >/dev/null 2>&1
+			{
+				echo "SMB 共享: //192.168.2.1/usb  ->  /mnt/usb6-1"
+				echo "用户: root"
+				echo "密码: $P"
+				echo ""
+				echo "（改密码: smbpasswd root）"
+			} > /root/smb-usb.txt
+			chmod 600 /root/smb-usb.txt
+		fi
+	fi
+fi
+
+/etc/init.d/samba4 enable >/dev/null 2>&1
+
+exit 0

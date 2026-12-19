@@ -1,0 +1,16 @@
+config samba
+	option workgroup 'WORKGROUP'
+	option charset 'UTF-8'
+	option description 'Samba on OpenWRT'
+	option interface 'lan'
+
+config sambashare
+	option name 'usb'
+	option path '/mnt/usb6-1'
+	option read_only 'no'
+	option guest_ok 'no'
+	option users 'root'
+	option create_mask '0666'
+	option dir_mask '0777'
+	option force_root '1'
+	option browseable 'yes'
